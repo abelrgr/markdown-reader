@@ -7,6 +7,7 @@ mod epub;
 mod graph;
 mod history;
 mod icons;
+pub mod lightbox;
 pub mod notes;
 mod palette;
 pub mod present;
@@ -261,15 +262,8 @@ pub fn Root() -> Element {
             if dragging {
                 div { class: "drop-overlay", {app.t(mdr_core::T::DropNow)} }
             }
-            if let Some(src) = lightbox {
-                div {
-                    class: "lightbox",
-                    onclick: move |_| {
-                        let mut l = app.lightbox;
-                        l.set(None);
-                    },
-                    img { src, alt: "" }
-                }
+            if let Some(gallery) = lightbox {
+                lightbox::Lightbox { key: "{gallery.items.len()}-{gallery.index}", gallery }
             }
             chrome::Toasts {}
         }

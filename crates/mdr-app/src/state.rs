@@ -168,7 +168,7 @@ pub struct AppState {
     pub find: Signal<Find>,
     pub search: Signal<Search>,
     pub toasts: Signal<Vec<Toast>>,
-    pub lightbox: Signal<Option<String>>,
+    pub lightbox: Signal<Option<crate::ui::lightbox::Gallery>>,
     pub dragging: Signal<bool>,
     pub system_dark: Signal<bool>,
     pub clock: Signal<Instant>,

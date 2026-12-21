@@ -156,8 +156,13 @@ enum BridgeMsg {
     Copy {
         text: String,
     },
+    /// An image (or diagram) was clicked: it, and every image of the document to go through.
     Image {
         src: String,
+        #[serde(default)]
+        items: Vec<crate::ui::lightbox::GalleryItem>,
+        #[serde(default)]
+        index: usize,
     },
     Link {
         href: String,
@@ -305,7 +310,21 @@ fn handle(mut app: AppState, msg: BridgeMsg) {
                 let _ = cb.set_text(text);
             }
         }
-        BridgeMsg::Image { src } => app.lightbox.set(Some(src)),
+        BridgeMsg::Image { src, items, index } => {
+            let gallery = if items.is_empty() {
+                crate::ui::lightbox::Gallery {
+                    items: vec![crate::ui::lightbox::GalleryItem {
+                        src,
+                        caption: String::new(),
+                    }],
+                    index: 0,
+                }
+            } else {
+                let index = index.min(items.len() - 1);
+                crate::ui::lightbox::Gallery { items, index }
+            };
+            app.lightbox.set(Some(gallery));
+        }
         BridgeMsg::Link {
             href,
             new_tab,

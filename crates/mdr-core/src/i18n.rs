@@ -288,6 +288,10 @@ strings! {
     MoveUp => "Move up", "Subir";
     MoveDown => "Move down", "Bajar";
     ShowInFolder => "Show in the folder", "Mostrar en la carpeta";
+    PrevImage => "Previous image", "Imagen anterior";
+    NextImage => "Next image", "Imagen siguiente";
+    DocImages => "Images of the document", "Imágenes del documento";
+    LightboxHint => "Wheel: zoom · drag: move · ← →: change · Esc: close", "Rueda: zoom · arrastrar: mover · ← →: cambiar · Esc: cerrar";
     WikiMissing => "No note with this name yet", "Aún no hay ninguna nota con este nombre";
     // Welcome
     WelcomeTitle => "Read Markdown\nwithout distractions.", "Lee Markdown\nsin distracciones.";

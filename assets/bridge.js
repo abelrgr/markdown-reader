@@ -57,8 +57,15 @@ await (async () => {
       setTimeout(() => { copy.textContent = label; copy.classList.remove('done'); }, 1400);
       return;
     }
-    const img = e.target.closest('.markdown-body img');
-    if (img && !img.closest('a')) { send({ type: 'image', src: img.getAttribute('src') || '' }); return; }
+    // Images and diagrams open large, with every other one of the document to go through.
+    const pic = e.target.closest('.markdown-body img, .markdown-body figure.diagram pre.mermaid[data-processed] svg');
+    if (pic && !pic.closest('a')) {
+      const items = galleryOf(pic.closest('.markdown-body'));
+      const index = Math.max(0, items.findIndex((x) => x.el === pic));
+      const at = items[index];
+      send({ type: 'image', src: at ? at.src : '', items: items.map(({ src, caption }) => ({ src, caption })), index });
+      return;
+    }
     const a = e.target.closest('.markdown-body a[href]');
     if (!a) return;
     e.preventDefault();
@@ -69,6 +76,33 @@ await (async () => {
     if (href.startsWith('#')) { scrollToId(decodeURIComponent(href.slice(1))); return; }
     send({ type: 'link', href, new_tab: e.ctrlKey || e.metaKey });
   }, true);
+
+  // A diagram as a picture of its drawing.
+  const svgSrc = (svg) => {
+    const r = svg.getBoundingClientRect();
+    const copy = svg.cloneNode(true);
+    copy.setAttribute('width', Math.round(r.width * 2));
+    copy.setAttribute('height', Math.round(r.height * 2));
+    copy.style.maxWidth = '';
+    if (!copy.getAttribute('xmlns')) copy.setAttribute('xmlns', 'http://www.w3.org/2000/svg');
+    return 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(new XMLSerializer().serializeToString(copy));
+  };
+  // The images and drawn diagrams of a document, in order (images inside links are links).
+  const galleryOf = (root) => {
+    if (!root) return [];
+    const out = [];
+    for (const el of root.querySelectorAll('img, figure.diagram pre.mermaid[data-processed] svg')) {
+      if (el.closest('a')) continue;
+      if (el.tagName.toLowerCase() === 'img') {
+        out.push({ el, src: el.getAttribute('src') || '', caption: el.getAttribute('alt') || '' });
+      } else {
+        const fig = el.closest('figure');
+        const cap = fig && fig.querySelector('figcaption');
+        out.push({ el, src: svgSrc(el), caption: cap ? cap.firstChild.textContent.replace(/[·\s]+$/, '') : '' });
+      }
+    }
+    return out;
+  };
 
   document.addEventListener('auxclick', (e) => {
     const a = e.target.closest('.markdown-body a[href]');
