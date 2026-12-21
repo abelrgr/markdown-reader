@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="240" viewBox="0 0 640 240">
+  <rect width="640" height="240" rx="12" fill="#F4F3F0"/>
+  <g stroke="#E2DFD9" stroke-width="1"><path d="M40 200H610M40 150H610M40 100H610M40 50H610"/></g>
+  <path d="M40 60 C120 180 200 190 280 170 S440 110 610 70" fill="none" stroke="#2B57D6" stroke-width="4" stroke-linecap="round"/>
+  <circle cx="420" cy="122" r="7" fill="#B4520B"/>
+  <text x="432" y="112" font-family="sans-serif" font-size="14" fill="#5E5B55">Primer crack</text>
+  <text x="40" y="228" font-family="sans-serif" font-size="13" fill="#7A766F">Tiempo →</text>
+</svg>

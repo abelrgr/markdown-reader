@@ -1,0 +1,14 @@
+[Desktop Entry]
+Type=Application
+Name=Markdown Reader
+GenericName=Markdown reader
+GenericName[es]=Lector de Markdown
+Comment=Read Markdown files and folders
+Comment[es]=Lee archivos y carpetas Markdown
+Exec=markdown-reader %F
+Icon=markdown-reader
+Terminal=false
+Categories=Office;Viewer;TextTools;
+MimeType=text/markdown;text/x-markdown;
+Keywords=markdown;md;reader;viewer;notes;
+StartupWMClass=markdown-reader

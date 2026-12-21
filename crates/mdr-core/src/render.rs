@@ -1,0 +1,667 @@
+//! Markdown to safe HTML.
+//!
+//! Pipeline: comrak parses GitHub Flavored Markdown (tables, task lists,
+//! footnotes, alerts, front matter, math, emoji shortcodes); the AST is
+//! rewritten (math to MathML, `mermaid` blocks to diagram placeholders,
+//! localized alert titles); comrak writes HTML with syntect highlighting; then
+//! ammonia removes anything unsafe and rewrites image sources.
+
+use crate::i18n::{Lang, T};
+use crate::localurl;
+use comrak::adapters::{
+    CodefenceMeta, CodefenceRendererAdapter, SyntaxHighlightMeta, SyntaxHighlighterAdapter,
+};
+use comrak::nodes::{AlertType, NodeHtmlBlock, NodeValue};
+use comrak::options::Plugins;
+use comrak::{Anchorizer, Arena, Options, format_html_with_plugins, parse_document};
+use std::borrow::Cow;
+use std::collections::BTreeMap;
+use std::fmt;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+/// How to render a document.
+#[derive(Clone, Debug)]
+pub struct RenderOptions {
+    /// Folder of the document, used to resolve relative images.
+    pub base_dir: Option<PathBuf>,
+    pub block_remote_images: bool,
+    pub lang: Lang,
+    /// URL prefix under which the app serves local files, without a trailing
+    /// slash (for example `mdr://localhost/local`).
+    pub local_url_prefix: String,
+}
+
+impl Default for RenderOptions {
+    fn default() -> Self {
+        Self {
+            base_dir: None,
+            block_remote_images: false,
+            lang: Lang::En,
+            local_url_prefix: "mdr://localhost/local".into(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct TocEntry {
+    pub level: u8,
+    pub text: String,
+    pub id: String,
+}
+
+#[derive(Clone, Debug, Default)]
+pub struct Rendered {
+    pub html: String,
+    pub toc: Vec<TocEntry>,
+    /// Front matter as display pairs, in source order.
+    pub front_matter: Vec<(String, String)>,
+    /// Front matter `title`, else the first level-1 heading.
+    pub title: Option<String>,
+    pub words: usize,
+    pub has_mermaid: bool,
+    pub has_math: bool,
+    pub blocked_images: usize,
+}
+
+impl Rendered {
+    /// Reading time at 220 words per minute, at least one minute.
+    pub fn reading_minutes(&self) -> usize {
+        self.words.div_ceil(220).max(1)
+    }
+}
+
+pub fn comrak_options() -> Options<'static> {
+    let mut o = Options::default();
+    let e = &mut o.extension;
+    e.strikethrough = true;
+    e.table = true;
+    e.autolink = true;
+    e.tasklist = true;
+    e.superscript = false;
+    e.footnotes = true;
+    e.description_lists = true;
+    e.front_matter_delimiter = Some("---".into());
+    e.alerts = true;
+    e.math_dollars = true;
+    e.math_dollars_block = true;
+    e.math_code = true;
+    e.shortcodes = true;
+    e.highlight = true;
+    e.header_id_prefix = Some(String::new());
+    o.render.r#unsafe = true; // raw HTML is kept here and sanitized by ammonia afterwards
+    o.render.tasklist_classes = true;
+    o.render.github_pre_lang = false;
+    o
+}
+
+pub fn render(markdown: &str, opts: &RenderOptions) -> Rendered {
+    let arena = Arena::new();
+    let options = comrak_options();
+    let root = parse_document(&arena, markdown, &options);
+
+    let mut out = Rendered::default();
+    let mut words = 0usize;
+
+    for node in root.descendants() {
+        let mut data = node.data_mut();
+        match &mut data.value {
+            NodeValue::FrontMatter(raw) => {
+                out.front_matter = parse_front_matter(raw);
+            }
+            NodeValue::Text(t) => words += count_words(t),
+            NodeValue::Code(c) => words += count_words(&c.literal),
+            NodeValue::Math(m) => {
+                out.has_math = true;
+                words += 1;
+                let html = latex_to_mathml(&m.literal, m.display_math);
+                data.value = NodeValue::HtmlInline(html);
+            }
+            NodeValue::MathBlock(mb) => {
+                out.has_math = true;
+                let html = format!(
+                    "<div class=\"math-block\">{}</div>",
+                    latex_to_mathml(&mb.literal, true)
+                );
+                data.value = NodeValue::HtmlBlock(NodeHtmlBlock::new(html));
+            }
+            NodeValue::CodeBlock(cb) => {
+                let lang = cb
+                    .info
+                    .split_whitespace()
+                    .next()
+                    .unwrap_or("")
+                    .to_ascii_lowercase();
+                if lang == "math" {
+                    out.has_math = true;
+                    let html = format!(
+                        "<div class=\"math-block\">{}</div>",
+                        latex_to_mathml(&cb.literal, true)
+                    );
+                    data.value = NodeValue::HtmlBlock(NodeHtmlBlock::new(html));
+                } else if lang == "mermaid" {
+                    out.has_mermaid = true;
+                } else {
+                    words += count_words(&cb.literal);
+                }
+            }
+            NodeValue::Alert(alert) if alert.title.is_none() => {
+                alert.title = Some(alert_title(alert.alert_type, opts.lang).to_string());
+            }
+            _ => {}
+        }
+    }
+    out.words = words;
+
+    // Table of contents, with the same ids comrak writes.
+    let mut anchorizer = Anchorizer::new();
+    for node in root.descendants() {
+        let level = match node.data().value {
+            NodeValue::Heading(ref h) => h.level,
+            _ => continue,
+        };
+        let text = node.collect_text();
+        let id = anchorizer.anchorize(&text);
+        if level == 1 && out.title.is_none() {
+            out.title = Some(text.trim().to_string());
+        }
+        out.toc.push(TocEntry {
+            level,
+            text: text.trim().to_string(),
+            id,
+        });
+    }
+    if let Some((_, t)) = out
+        .front_matter
+        .iter()
+        .find(|(k, _)| k.eq_ignore_ascii_case("title"))
+    {
+        out.title = Some(t.clone());
+    }
+
+    let highlighter = Highlighter { lang: opts.lang };
+    let mermaid = MermaidRenderer { lang: opts.lang };
+    let mut plugins = Plugins::default();
+    plugins.render.codefence_syntax_highlighter = Some(&highlighter);
+    plugins
+        .render
+        .codefence_renderers
+        .insert("mermaid".into(), &mermaid);
+
+    let mut raw = String::with_capacity(markdown.len() * 2);
+    // Writing to a String cannot fail.
+    let _ = format_html_with_plugins(root, &options, &mut raw, &plugins);
+
+    let blocked = Arc::new(AtomicUsize::new(0));
+    out.html = sanitize(&raw, opts, blocked.clone());
+    out.blocked_images = blocked.load(Ordering::Relaxed);
+    out
+}
+
+fn alert_title(t: AlertType, lang: Lang) -> &'static str {
+    match t {
+        AlertType::Note => T::AlertNote,
+        AlertType::Tip => T::AlertTip,
+        AlertType::Important => T::AlertImportant,
+        AlertType::Warning => T::AlertWarning,
+        AlertType::Caution => T::AlertCaution,
+        _ => T::AlertNote,
+    }
+    .get(lang)
+}
+
+fn count_words(s: &str) -> usize {
+    s.split_whitespace()
+        .filter(|w| w.chars().any(|c| c.is_alphanumeric()))
+        .count()
+}
+
+/// LaTeX to MathML. Invalid input is shown as code instead of failing the document.
+pub fn latex_to_mathml(latex: &str, display: bool) -> String {
+    use pulldown_latex::config::DisplayMode;
+    use pulldown_latex::{Parser, RenderConfig, Storage, push_mathml};
+    let storage = Storage::new();
+    let parser = Parser::new(latex.trim(), &storage);
+    let config = RenderConfig {
+        display_mode: if display {
+            DisplayMode::Block
+        } else {
+            DisplayMode::Inline
+        },
+        error_color: (178, 38, 30),
+        ..Default::default()
+    };
+    let mut out = String::new();
+    match push_mathml(&mut out, parser, config) {
+        Ok(()) => out,
+        Err(_) => format!(
+            "<code class=\"math-error\">{}</code>",
+            crate::escape_html(latex)
+        ),
+    }
+}
+
+fn parse_front_matter(raw: &str) -> Vec<(String, String)> {
+    use yaml_rust2::{Yaml, YamlLoader};
+    let body: String = raw
+        .lines()
+        .filter(|l| l.trim_end() != "---")
+        .collect::<Vec<_>>()
+        .join("\n");
+    let Ok(docs) = YamlLoader::load_from_str(&body) else {
+        return Vec::new();
+    };
+    let Some(Yaml::Hash(map)) = docs.into_iter().next() else {
+        return Vec::new();
+    };
+    fn show(v: &Yaml) -> String {
+        match v {
+            Yaml::String(s) | Yaml::Real(s) => s.clone(),
+            Yaml::Integer(i) => i.to_string(),
+            Yaml::Boolean(b) => b.to_string(),
+            Yaml::Array(a) => a.iter().map(show).collect::<Vec<_>>().join(", "),
+            Yaml::Hash(h) => h
+                .iter()
+                .map(|(k, v)| format!("{}: {}", show(k), show(v)))
+                .collect::<Vec<_>>()
+                .join("; "),
+            _ => String::new(),
+        }
+    }
+    map.iter()
+        .map(|(k, v)| (show(k), show(v)))
+        .filter(|(k, v)| !k.is_empty() && !v.is_empty())
+        .collect()
+}
+
+struct Highlighter {
+    lang: Lang,
+}
+
+impl SyntaxHighlighterAdapter for Highlighter {
+    fn write_highlighted(
+        &self,
+        out: &mut dyn fmt::Write,
+        meta: &SyntaxHighlightMeta<'_>,
+    ) -> fmt::Result {
+        out.write_str(&crate::highlight::highlight(meta.code, meta.lang))
+    }
+
+    fn write_pre_tag(
+        &self,
+        out: &mut dyn fmt::Write,
+        meta: &SyntaxHighlightMeta<'_>,
+        _attributes: BTreeMap<&str, Cow<'_, str>>,
+    ) -> fmt::Result {
+        let lang = crate::escape_html(meta.lang);
+        write!(
+            out,
+            "<pre class=\"code\" data-lang=\"{lang}\"><button type=\"button\" class=\"copy-code\" data-copied=\"{}\">{}</button>",
+            T::Copied.get(self.lang),
+            T::Copy.get(self.lang)
+        )
+    }
+
+    fn write_code_tag(
+        &self,
+        out: &mut dyn fmt::Write,
+        meta: &SyntaxHighlightMeta<'_>,
+        _attributes: BTreeMap<&str, Cow<'_, str>>,
+    ) -> fmt::Result {
+        if meta.lang.is_empty() {
+            out.write_str("<code>")
+        } else {
+            write!(
+                out,
+                "<code class=\"language-{}\">",
+                crate::escape_html(meta.lang)
+            )
+        }
+    }
+}
+
+struct MermaidRenderer {
+    lang: Lang,
+}
+
+impl CodefenceRendererAdapter for MermaidRenderer {
+    fn write(&self, out: &mut dyn fmt::Write, cf: &CodefenceMeta<'_>) -> fmt::Result {
+        let src = crate::escape_html(cf.code);
+        writeln!(
+            out,
+            "<figure class=\"diagram\" data-error=\"{err}\"><pre class=\"mermaid\">{src}</pre>\
+             <figcaption>{label} · <details class=\"diagram-source\"><summary>{view}</summary><pre class=\"code\"><code>{src}</code></pre></details></figcaption></figure>",
+            err = T::DiagramError.get(self.lang),
+            label = T::MermaidDiagram.get(self.lang),
+            view = T::ViewSource.get(self.lang),
+        )
+    }
+}
+
+const MATHML_TAGS: &[&str] = &[
+    "math",
+    "mi",
+    "mn",
+    "mo",
+    "ms",
+    "mtext",
+    "mrow",
+    "msup",
+    "msub",
+    "msubsup",
+    "mfrac",
+    "msqrt",
+    "mroot",
+    "mover",
+    "munder",
+    "munderover",
+    "mtable",
+    "mtr",
+    "mtd",
+    "mspace",
+    "mstyle",
+    "mpadded",
+    "mphantom",
+    "semantics",
+    "annotation",
+    "menclose",
+    "merror",
+    "mmultiscripts",
+    "mprescripts",
+    "none",
+];
+
+const MATHML_ATTRS: &[&str] = &[
+    "display",
+    "mathvariant",
+    "stretchy",
+    "fence",
+    "separator",
+    "lspace",
+    "rspace",
+    "accent",
+    "accentunder",
+    "columnalign",
+    "rowspacing",
+    "columnspacing",
+    "columnlines",
+    "rowlines",
+    "frame",
+    "linethickness",
+    "displaystyle",
+    "scriptlevel",
+    "width",
+    "height",
+    "depth",
+    "voffset",
+    "encoding",
+    "movablelimits",
+    "largeop",
+    "symmetric",
+    "minsize",
+    "maxsize",
+    "notation",
+    "mathcolor",
+    "mathbackground",
+    "mathsize",
+    "form",
+    "xmlns",
+    "style",
+];
+
+/// A neutral picture shown in place of a blocked remote image.
+const BLOCKED_IMAGE: &str = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='48' height='48' viewBox='0 0 24 24' fill='none' stroke='%237A766F' stroke-width='1.5'%3E%3Crect x='3' y='3' width='18' height='18' rx='2'/%3E%3Cpath d='M3 3l18 18'/%3E%3C/svg%3E";
+
+fn sanitize(html: &str, opts: &RenderOptions, blocked: Arc<AtomicUsize>) -> String {
+    let mut b = ammonia::Builder::default();
+    b.add_tags([
+        "input",
+        "section",
+        "mark",
+        "figure",
+        "figcaption",
+        "button",
+        "details",
+        "summary",
+        "picture",
+        "source",
+        "video",
+        "audio",
+    ])
+    .add_tags(MATHML_TAGS)
+    .add_generic_attributes([
+        "id",
+        "class",
+        "title",
+        "lang",
+        "dir",
+        "align",
+        "aria-hidden",
+        "aria-label",
+    ])
+    .add_generic_attribute_prefixes(["data-"])
+    .add_tag_attributes("input", ["type", "checked", "disabled"])
+    .add_tag_attributes("img", ["src", "alt", "width", "height", "loading"])
+    .add_tag_attributes("source", ["src", "srcset", "type", "media"])
+    .add_tag_attributes("video", ["src", "controls", "width", "height", "poster"])
+    .add_tag_attributes("audio", ["src", "controls"])
+    .add_tag_attributes("button", ["type"])
+    .add_tag_attributes("ol", ["start", "type", "reversed"])
+    .add_tag_attributes("td", ["colspan", "rowspan", "style"])
+    .add_tag_attributes("th", ["colspan", "rowspan", "style", "scope"])
+    .add_tag_attributes("details", ["open"])
+    .add_url_schemes(["mdr", "data"])
+    .url_relative(ammonia::UrlRelative::PassThrough)
+    .link_rel(Some("noopener noreferrer"));
+    for t in MATHML_TAGS {
+        b.add_tag_attributes(t, MATHML_ATTRS);
+    }
+    // The reader does not keep inline styles except text alignment in tables and math.
+    b.rm_tag_attributes("td", ["style"])
+        .rm_tag_attributes("th", ["style"]);
+
+    let base_dir = opts.base_dir.clone();
+    let prefix = opts.local_url_prefix.clone();
+    let block_remote = opts.block_remote_images;
+    let allowed_style = regex::Regex::new(r"^[\s;a-z0-9:.%#()\-,]*$").expect("valid regex");
+    b.attribute_filter(move |element, attribute, value| {
+        match (element, attribute) {
+            ("img" | "source" | "video" | "audio", "src") | ("video", "poster") => Some(
+                rewrite_media_src(value, base_dir.as_deref(), &prefix, block_remote, &blocked),
+            ),
+            ("source", "srcset") => None,
+            (_, "style") => {
+                // Only MathML keeps a style, and only harmless declarations.
+                if MATHML_TAGS.contains(&element)
+                    && allowed_style.is_match(value)
+                    && !value.contains("url")
+                {
+                    Some(value.into())
+                } else {
+                    None
+                }
+            }
+            (_, "href") if value.trim_start().to_ascii_lowercase().starts_with("data:") => None,
+            _ => Some(value.into()),
+        }
+    });
+    b.clean(html).to_string()
+}
+
+fn rewrite_media_src<'a>(
+    value: &'a str,
+    base_dir: Option<&Path>,
+    prefix: &str,
+    block_remote: bool,
+    blocked: &AtomicUsize,
+) -> Cow<'a, str> {
+    let v = value.trim();
+    let lower = v.to_ascii_lowercase();
+    if lower.starts_with("http://") || lower.starts_with("https://") || lower.starts_with("//") {
+        if block_remote {
+            blocked.fetch_add(1, Ordering::Relaxed);
+            return Cow::Borrowed(BLOCKED_IMAGE);
+        }
+        return Cow::Borrowed(value);
+    }
+    if lower.starts_with("data:image/") {
+        return Cow::Borrowed(value);
+    }
+    if lower.starts_with("data:") || (localurl::has_scheme(v) && !lower.starts_with("file:")) {
+        return Cow::Borrowed("");
+    }
+    let resolved = match base_dir {
+        Some(base) => localurl::resolve_relative(base, v),
+        None => {
+            let p = PathBuf::from(localurl::decode_component(v));
+            p.is_absolute().then_some(p)
+        }
+    };
+    match resolved {
+        Some(path) => {
+            let fragment = v.find('#').map(|i| &v[i..]).unwrap_or("");
+            Cow::Owned(format!(
+                "{prefix}{}{fragment}",
+                localurl::encode_path(&path)
+            ))
+        }
+        None => Cow::Borrowed(""),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn r(md: &str) -> Rendered {
+        render(
+            md,
+            &RenderOptions {
+                base_dir: Some("/docs".into()),
+                ..Default::default()
+            },
+        )
+    }
+
+    #[test]
+    fn renders_gfm_and_builds_toc() {
+        let out = r(
+            "# Título\n\nHola mundo.\n\n## Sección dos\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n- [x] hecho\n- [ ] pendiente\n",
+        );
+        assert!(out.html.contains("<h1 id=\"título\">"), "{}", out.html);
+        assert!(out.html.contains("<table>"));
+        assert!(out.html.contains("type=\"checkbox\""));
+        assert_eq!(out.toc.len(), 2);
+        assert_eq!(
+            out.toc[1],
+            TocEntry {
+                level: 2,
+                text: "Sección dos".into(),
+                id: "sección-dos".into()
+            }
+        );
+        assert_eq!(out.title.as_deref(), Some("Título"));
+    }
+
+    #[test]
+    fn duplicate_headings_get_unique_ids_matching_html() {
+        let out = r("## A\n\n## A\n");
+        assert_eq!(out.toc[0].id, "a");
+        assert_eq!(out.toc[1].id, "a-1");
+        assert!(out.html.contains("id=\"a-1\""));
+    }
+
+    #[test]
+    fn strips_scripts_and_event_handlers() {
+        let out = r(
+            "<script>alert(1)</script>\n\n<img src=x onerror=alert(1)>\n\n[x](javascript:alert(1))\n\n<a href=\"data:text/html,hi\">d</a>",
+        );
+        assert!(!out.html.contains("<script"), "{}", out.html);
+        assert!(!out.html.contains("onerror"));
+        assert!(!out.html.contains("javascript:"));
+        assert!(!out.html.contains("data:text/html"));
+    }
+
+    #[test]
+    fn rewrites_local_images_and_blocks_remote_on_request() {
+        let out = r("![a](img/foto%20uno.png) ![b](https://example.com/b.png)");
+        assert!(
+            out.html
+                .contains("src=\"mdr://localhost/local/docs/img/foto%20uno.png\""),
+            "{}",
+            out.html
+        );
+        assert!(out.html.contains("https://example.com/b.png"));
+        let blocked = render(
+            "![b](https://example.com/b.png)",
+            &RenderOptions {
+                block_remote_images: true,
+                ..Default::default()
+            },
+        );
+        assert_eq!(blocked.blocked_images, 1);
+        assert!(!blocked.html.contains("example.com"));
+    }
+
+    #[test]
+    fn renders_math_as_mathml() {
+        let out = r("Inline $a^2$ and\n\n$$\\frac{1}{2}$$\n\n```math\nx = y\n```\n");
+        assert!(out.has_math);
+        assert!(out.html.contains("<math"), "{}", out.html);
+        assert!(out.html.contains("<mfrac>"));
+        assert!(out.html.contains("math-block"));
+    }
+
+    #[test]
+    fn multi_line_dollar_blocks_are_math_not_headings() {
+        let out = r("$$\nA\n=\nB\n$$\n");
+        assert!(out.toc.is_empty(), "{:?}", out.toc);
+        assert!(out.html.contains("math-block"), "{}", out.html);
+    }
+
+    #[test]
+    fn mermaid_blocks_become_diagrams_with_escaped_source() {
+        let out = r("```mermaid\ngraph TD\nA-->B<script>\n```\n");
+        assert!(out.has_mermaid);
+        assert!(
+            out.html
+                .contains("<pre class=\"mermaid\">graph TD\nA--&gt;B&lt;script&gt;"),
+            "{}",
+            out.html
+        );
+        assert!(!out.html.contains("<script"));
+    }
+
+    #[test]
+    fn highlights_code_with_copy_button() {
+        let out = r("```rust\nfn main() {}\n```\n");
+        assert!(out.html.contains("data-lang=\"rust\""), "{}", out.html);
+        assert!(out.html.contains("class=\"copy-code\""));
+        assert!(out.html.contains("hl-"));
+    }
+
+    #[test]
+    fn localizes_alerts_and_reads_front_matter() {
+        let md = "---\ntitle: Notas\ntags: [café, ciencia]\n---\n\n> [!WARNING]\n> Cuidado\n";
+        let out = render(
+            md,
+            &RenderOptions {
+                lang: Lang::Es,
+                ..Default::default()
+            },
+        );
+        assert!(out.html.contains("markdown-alert-warning"));
+        assert!(out.html.contains(">Advertencia<"), "{}", out.html);
+        assert_eq!(out.title.as_deref(), Some("Notas"));
+        assert_eq!(out.front_matter[1], ("tags".into(), "café, ciencia".into()));
+    }
+
+    #[test]
+    fn counts_words_and_reading_time() {
+        let out = r(&"palabra ".repeat(450));
+        assert_eq!(out.words, 450);
+        assert_eq!(out.reading_minutes(), 3);
+        assert_eq!(r("").reading_minutes(), 1);
+    }
+}
