@@ -3,11 +3,11 @@
 use crate::commands::{self, Cmd};
 use crate::state::{AppState, Overlay, Section};
 use dioxus::prelude::*;
-use mdr_core::T;
 use mdr_core::settings::{
     FONT_SIZE_RANGE, FontFamily, LINE_HEIGHT_RANGE, LangChoice, Settings, Surface, Theme,
     WIDTH_RANGE,
 };
+use mdr_core::{T, i18n::fill};
 
 #[component]
 pub fn SettingsDialog(section: Section) -> Element {
@@ -298,6 +298,7 @@ fn Shortcuts() -> Element {
         (T::KeyPrint, Cmd::Print),
         (T::KeyExport, Cmd::ExportHtml),
         (T::KeySettings, Cmd::Settings),
+        (T::CmdNewNote, Cmd::NewNote),
         (T::CmdThemeDark, Cmd::ToggleTheme),
     ];
     let zoom = format!(
@@ -322,22 +323,53 @@ fn Shortcuts() -> Element {
     }
 }
 
+/// The author's links: (text, address).
+const AUTHOR_LINKS: [(&str, &str); 4] = [
+    ("abelgalloruiz.me", "https://abelgalloruiz.me/"),
+    ("GitHub", "https://github.com/abelrgr"),
+    ("LinkedIn", "https://www.linkedin.com/in/abel-gallo-ruiz/"),
+    ("abelgalloruiz@gmail.com", "mailto:abelgalloruiz@gmail.com"),
+];
+const REPOSITORY: &str = "https://github.com/abelrgr/markdown-reader";
+
 #[component]
 fn About() -> Element {
     let app = use_context::<AppState>();
+    let version = fill(app.t(T::AboutVersion), &[("v", &env!("CARGO_PKG_VERSION"))]);
     rsx! {
         section { class: "about",
-            div { class: "logo", "M↓" }
-            h3 { class: "title", "Markdown Reader {env!(\"CARGO_PKG_VERSION\")}" }
-            p { {app.t(T::AboutLine)} br {} {app.t(T::AboutLicense)} }
-            button {
-                class: "link-btn",
-                style: "padding: 4px 0; color: var(--accent); text-decoration: underline",
-                onclick: move |_| {
-                    let _ = opener::open("https://github.com/abelrgr/markdown-reader");
-                },
-                {app.t(T::Repository)}
+            img { class: "about-icon", src: "/app/icon.png", alt: "" }
+            h3 { class: "title", "Markdown Reader" }
+            p { class: "dim", "{version}" }
+            p { {app.t(T::AboutLine)} }
+            p { class: "dim", {app.t(T::AboutLicense)} }
+            div { class: "about-links",
+                ExternalLink { text: app.t(T::Repository), url: REPOSITORY }
             }
+            hr {}
+            p { class: "dim", {app.t(T::CreatedBy)} }
+            p { class: "author", "Abel Gallo Ruiz" }
+            div { class: "about-links",
+                for (text, url) in AUTHOR_LINKS {
+                    ExternalLink { key: "{url}", text, url }
+                }
+            }
+        }
+    }
+}
+
+/// A link opened by the system (browser or mail client), not inside the app.
+#[component]
+fn ExternalLink(text: &'static str, url: &'static str) -> Element {
+    rsx! {
+        a {
+            href: "{url}",
+            title: "{url}",
+            onclick: move |e| {
+                e.prevent_default();
+                let _ = opener::open(url);
+            },
+            "{text}"
         }
     }
 }

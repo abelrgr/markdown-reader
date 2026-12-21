@@ -64,6 +64,18 @@ fn TocPanel() -> Element {
         .map(|l| l.rendered.toc.clone())
         .unwrap_or_default();
     let min = toc.iter().map(|t| t.level).min().unwrap_or(1);
+    // Colours of the notes under each heading.
+    let mut note_dots: std::collections::HashMap<String, Vec<&'static str>> = Default::default();
+    if app.settings.read().notes_visible {
+        for p in app.placed_notes(&tab) {
+            if let Some(section) = p.section {
+                let dots = note_dots.entry(section).or_default();
+                if dots.len() < 3 {
+                    dots.push(p.note.color.name());
+                }
+            }
+        }
+    }
     rsx! {
         nav { class: "panel", "aria-label": app.t(T::Contents),
             div { class: "group-label", span { {app.t(T::InThisDocument)} } }
@@ -74,6 +86,7 @@ fn TocPanel() -> Element {
                 {
                     let pad = 10 + (entry.level - min) as u32 * 14;
                     let on = entry.id == current;
+                    let dots = note_dots.get(&entry.id).cloned().unwrap_or_default();
                     let id = entry.id.clone();
                     rsx! {
                         button {
@@ -83,6 +96,9 @@ fn TocPanel() -> Element {
                             "aria-current": if on { "location" } else { "false" },
                             onclick: move |_| app.send(BridgeCmd::ScrollTo { id: id.clone() }),
                             span { class: "label", "{entry.text}" }
+                            for (i, c) in dots.into_iter().enumerate() {
+                                span { key: "{i}", class: "toc-dot note-{c}", title: app.t(T::Notes) }
+                            }
                         }
                     }
                 }
@@ -317,7 +333,7 @@ fn SearchPanel() -> Element {
                 input {
                     "aria-label": app.t(T::SearchInFolder),
                     placeholder: app.t(T::SearchInFolder),
-                    value: "{query}",
+                    initial_value: "{query}",
                     spellcheck: "false",
                     onmounted: move |e| async move {
                         let _ = e.set_focus(true).await;
@@ -383,6 +399,7 @@ fn open_hit(mut app: AppState, path: PathBuf, query: String) {
         let mut f = app.find.write();
         f.open = true;
         f.query = query.clone();
+        f.revision += 1;
     }
     app.send(BridgeCmd::Find { query, step: 0 });
 }

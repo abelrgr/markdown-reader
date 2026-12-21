@@ -14,6 +14,12 @@ A fast, safe desktop reader for Markdown files and folders, written entirely in 
 - Tabs, session restore, pinned and recent files, drag and drop, command-line paths.
 - Table of contents that follows your reading, reading progress, word count and reading time.
 - Live reload that keeps your reading position.
+- Sticky notes on any block of a document (a heading, paragraph, formula, code block, diagram,
+  table, image or list item) or on selected text, shown in the margin next to it, in four colours.
+  They are saved on this computer only (`notes.json` in the settings folder), never in the file.
+  Each note keeps the document's SHA-256 and a fingerprint of its block: when the file changes,
+  notes on unchanged blocks follow them, a note on edited text follows its quote, and the rest are
+  marked for review ("still valid" or move) or listed as not placed — never deleted.
 - `Ctrl K`: one box to open files and run commands. `Ctrl F`: find in the document.
 - Light, dark and system themes; paper, sepia and high-contrast reading surfaces; serif, sans or
   mono text; adjustable size, line height and column width; focus mode.
@@ -38,6 +44,7 @@ The app sends nothing over the network.
 | Focus mode | `F11` |
 | Zoom | `Ctrl +` / `Ctrl -` / `Ctrl 0` |
 | Toggle theme | `Ctrl ⇧ L` |
+| New sticky note | `Ctrl ⇧ N` |
 | Print or PDF / export HTML | `Ctrl P` / `Ctrl E` |
 | Settings / shortcuts | `Ctrl ,` / `F1` |
 
@@ -74,9 +81,10 @@ A Debian package (binary, desktop entry, icon and `.md` file association) can be
 - `crates/mdr-app` — the Dioxus desktop app: state, commands and shortcuts, file watching, the UI
   components and the asset handlers.
 - `assets/` — the stylesheet (`app.css`), the small DOM bridge (`bridge.js`), bundled fonts
-  (Inter, Literata, JetBrains Mono, all under the SIL Open Font License) and Mermaid (MIT).
+  (Inter, Literata, JetBrains Mono and STIX Two Math, all under the SIL Open Font License) and
+  Mermaid (MIT).
 - `examples/` — sample documents covering every feature.
-- `packaging/` — desktop entry and icon.
+- `packaging/` — desktop entry and the app icon in every size (`packaging/icons`).
 
 Settings, session and recent files are stored as JSON in the user configuration folder
 (`~/.config/markdown-reader` on Linux).

@@ -15,7 +15,7 @@ pub fn Header() -> Element {
 
     rsx! {
         header { class: "header",
-            div { class: "logo", "aria-hidden": "true", "M↓" }
+            img { class: "logo", src: "/app/icon.png", alt: "" }
             div { class: "tabs", role: "tablist",
                 for tab in tabs {
                     TabButton {

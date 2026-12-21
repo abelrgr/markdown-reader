@@ -2,6 +2,7 @@
 
 mod chrome;
 mod icons;
+mod notes;
 mod palette;
 mod settings;
 mod sidebar;
@@ -51,6 +52,7 @@ pub fn Root() -> Element {
                     app.save_session();
                     last = json;
                 }
+                app.flush_notes();
             }
         });
         spawn(async move {
@@ -100,6 +102,25 @@ pub fn Root() -> Element {
             None => "Markdown Reader".to_string(),
         };
         dioxus::desktop::window().set_title(&title);
+    });
+
+    // Focus mode fills the screen: the window is maximized on entry and, if it was not maximized
+    // before, given back its size on exit. Every way in and out goes through this signal.
+    let was_maximized = use_hook(|| Rc::new(Cell::new(None::<bool>)));
+    use_effect(move || {
+        let on = *app.focus_mode.read();
+        let desktop = dioxus::desktop::window();
+        let window = &desktop.window;
+        if on {
+            if was_maximized.get().is_none() {
+                was_maximized.set(Some(window.is_maximized()));
+            }
+            window.set_maximized(true);
+        } else if let Some(before) = was_maximized.take()
+            && !before
+        {
+            window.set_maximized(false);
+        }
     });
 
     // Redraw diagrams when the colour scheme changes.
@@ -199,7 +220,7 @@ pub fn Root() -> Element {
             }
             chrome::StatusBar {}
             match overlay {
-                Overlay::Palette(mode) => rsx! { palette::Palette { mode } },
+                Overlay::Palette(mode) => rsx! { palette::Palette { key: "{mode:?}", mode } },
                 Overlay::Settings(section) => rsx! { settings::SettingsDialog { section } },
                 Overlay::None => rsx! {},
             }

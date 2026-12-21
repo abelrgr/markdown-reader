@@ -37,6 +37,8 @@ pub enum Cmd {
     ThemeSystem,
     CopyPath,
     Reveal,
+    NewNote,
+    ToggleNotes,
     Quit,
 }
 
@@ -70,6 +72,7 @@ const SHORTCUTS: &[(&str, Cmd)] = &[
     ("mod+r", Cmd::Reload),
     ("f5", Cmd::Reload),
     ("mod+shift+l", Cmd::ToggleTheme),
+    ("mod+shift+n", Cmd::NewNote),
     ("mod+q", Cmd::Quit),
 ];
 
@@ -126,6 +129,8 @@ pub fn palette_commands(app: &AppState) -> Vec<(T, Cmd, T, Option<T>)> {
     }
     if app.active.peek().is_some() {
         v.extend([
+            (T::GroupDocument, Cmd::NewNote, T::CmdNewNote, None),
+            (T::GroupDocument, Cmd::ToggleNotes, T::CmdToggleNotes, None),
             (T::GroupDocument, Cmd::Find, T::FindInDocument, None),
             (T::GroupDocument, Cmd::ExportHtml, T::CmdExportHtml, None),
             (T::GroupDocument, Cmd::Print, T::CmdPrint, None),
@@ -222,8 +227,11 @@ pub fn run(mut app: AppState, cmd: Cmd) {
                 let _ = opener::reveal(&tab.path);
             }
         }
+        Cmd::NewNote if has_doc => app.new_note_here(),
+        Cmd::ToggleNotes if has_doc => app.toggle_notes(),
         Cmd::Quit => {
             app.save_session();
+            app.save_notes_now();
             dioxus::desktop::window().close();
         }
         _ => {}

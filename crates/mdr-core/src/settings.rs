@@ -84,6 +84,7 @@ pub struct Settings {
     pub respect_gitignore: bool,
     pub wrap_code: bool,
     pub sidebar_visible: bool,
+    pub notes_visible: bool,
 }
 
 impl Default for Settings {
@@ -103,6 +104,7 @@ impl Default for Settings {
             respect_gitignore: true,
             wrap_code: true,
             sidebar_visible: true,
+            notes_visible: true,
         }
     }
 }
@@ -265,6 +267,27 @@ impl Store {
         self.save("recents.json", r)
     }
 
+    /// Notes are the user's own writing: a file that cannot be read is kept aside as
+    /// `notes.json.unreadable-<time>` instead of being replaced on the next save.
+    pub fn load_notes(&self) -> crate::notes::Notes {
+        let path = self.dir.join("notes.json");
+        let Ok(bytes) = std::fs::read(&path) else {
+            return Default::default();
+        };
+        match serde_json::from_slice(&bytes) {
+            Ok(notes) => notes,
+            Err(_) => {
+                let aside = self.dir.join(format!("notes.json.unreadable-{}", now()));
+                let _ = std::fs::rename(&path, aside);
+                Default::default()
+            }
+        }
+    }
+
+    pub fn save_notes(&self, n: &crate::notes::Notes) -> std::io::Result<()> {
+        self.save("notes.json", n)
+    }
+
     fn load<V: DeserializeOwned + Default>(&self, name: &str) -> V {
         std::fs::read(self.dir.join(name))
             .ok()
@@ -285,6 +308,35 @@ impl Store {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn unreadable_notes_are_kept_aside() {
+        use crate::notes::{NoteColor, Notes};
+        let d = tempfile::tempdir().unwrap();
+        let store = Store::at(d.path());
+        let mut notes = Notes::default();
+        let r = crate::render::render("Hola.\n", &Default::default());
+        notes.add(
+            Path::new("/a.md"),
+            (&r.blocks, &r.sha),
+            0,
+            None,
+            NoteColor::Pink,
+            1,
+        );
+        store.save_notes(&notes).unwrap();
+        assert_eq!(store.load_notes(), notes);
+
+        std::fs::write(d.path().join("notes.json"), b"{ broken").unwrap();
+        assert_eq!(store.load_notes(), Notes::default());
+        let kept: Vec<_> = std::fs::read_dir(d.path())
+            .unwrap()
+            .filter_map(|e| e.ok()?.file_name().into_string().ok())
+            .filter(|n| n.starts_with("notes.json.unreadable-"))
+            .collect();
+        assert_eq!(kept.len(), 1);
+        assert_eq!(std::fs::read(d.path().join(&kept[0])).unwrap(), b"{ broken");
+    }
 
     #[test]
     fn settings_round_trip_and_tolerate_bad_files() {

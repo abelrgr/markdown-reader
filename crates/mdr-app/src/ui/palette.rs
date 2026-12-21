@@ -199,7 +199,9 @@ pub fn Palette(mode: PaletteMode) -> Element {
                 input {
                     "aria-label": app.t(T::Search),
                     placeholder: app.t(T::SearchOrRun),
-                    value: "{q}",
+                    // Not written back on each keystroke, which drops characters when typing fast.
+                    // The palette is remounted when its mode changes, which empties it.
+                    initial_value: "{q}",
                     spellcheck: "false",
                     onmounted: move |e| async move {
                         let _ = e.set_focus(true).await;

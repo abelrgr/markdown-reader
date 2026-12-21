@@ -13,6 +13,9 @@ fn shape(name: &str) -> &'static str {
             r#"<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2"/><circle cx="10" cy="17" r="2"/>"#
         }
         "plus" => r#"<path d="M12 5v14M5 12h14"/>"#,
+        "alert" => r#"<path d="M12 3 2 20h20z"/><path d="M12 10v4M12 17h.01"/>"#,
+        "note" => r#"<path d="M5 4h14v10l-6 6H5z"/><path d="M13 20v-6h6M9 9h6M9 13h3"/>"#,
+        "trash" => r#"<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>"#,
         "x" => r#"<path d="M6 6l12 12M18 6 6 18"/>"#,
         "file" => {
             r#"<path d="M14 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V9z"/><path d="M14 3v6h6"/>"#

@@ -4,6 +4,7 @@ use crate::bridge::BridgeCmd;
 use dioxus::core::spawn_forever;
 use dioxus::prelude::*;
 use mdr_core::document::{self, Document, LineEnding, LoadError};
+use mdr_core::notes::Notes;
 use mdr_core::render::{RenderOptions, Rendered};
 use mdr_core::search::SearchResult;
 use mdr_core::settings::{Panel, RecentKind, Recents, Session, SessionTab, Settings, Store, Theme};
@@ -95,6 +96,8 @@ pub enum Overlay {
 pub struct Find {
     pub open: bool,
     pub query: String,
+    /// Increases when code (not typing) changes the query, so the find box shows it.
+    pub revision: u64,
     pub current: usize,
     pub total: usize,
 }
@@ -136,12 +139,19 @@ pub struct AppState {
     pub bridge: Signal<Option<Coroutine<BridgeCmd>>>,
     /// Set once the window's page has mounted the interface.
     pub page_ready: Signal<bool>,
+    pub notes: Signal<Notes>,
+    /// A note just added, to focus once it is on screen.
+    pub note_focus: Signal<Option<u64>>,
+    /// The note whose block is being chosen again.
+    pub note_moving: Signal<Option<u64>>,
+    /// What the last placing of each document's notes found.
+    pub notes_review: Signal<HashMap<PathBuf, crate::notes::NoteReview>>,
 }
 
 impl AppState {
     pub fn new() -> Self {
-        let (settings, recents) = match store() {
-            Some(s) => (s.load_settings(), s.load_recents()),
+        let (settings, recents, notes) = match store() {
+            Some(s) => (s.load_settings(), s.load_recents(), s.load_notes()),
             None => Default::default(),
         };
         Self {
@@ -166,6 +176,10 @@ impl AppState {
             clock: Signal::new_in_scope(Instant::now(), ScopeId::ROOT),
             bridge: Signal::new_in_scope(None, ScopeId::ROOT),
             page_ready: Signal::new_in_scope(false, ScopeId::ROOT),
+            notes: Signal::new_in_scope(notes, ScopeId::ROOT),
+            note_focus: Signal::new_in_scope(None, ScopeId::ROOT),
+            note_moving: Signal::new_in_scope(None, ScopeId::ROOT),
+            notes_review: Signal::new_in_scope(HashMap::new(), ScopeId::ROOT),
         }
     }
 
@@ -333,6 +347,7 @@ impl AppState {
             return;
         };
         let opts = self.render_options(&path);
+        let doc_path = path.clone();
         spawn_forever(async move {
             let result =
                 tokio::task::spawn_blocking(move || -> Result<(Document, Rendered), LoadError> {
@@ -343,17 +358,20 @@ impl AppState {
                 .await
                 .unwrap_or_else(|e| Err(LoadError::Io(e.to_string())));
             let lang = self.lang();
+            let mut fresh = None;
             let mut tabs = self.tabs.write();
             let Some(tab) = tabs.iter_mut().find(|t| t.id == id) else {
                 return;
             };
             match result {
                 Ok((doc, rendered)) => {
-                    tab.loaded = Some(Rc::new(Loaded {
+                    let loaded = Rc::new(Loaded {
                         encoding: doc.encoding,
                         line_ending: doc.line_ending,
                         rendered,
-                    }));
+                    });
+                    fresh = Some(loaded.clone());
+                    tab.loaded = Some(loaded);
                     tab.error = None;
                     tab.deleted = false;
                     tab.generation += 1;
@@ -367,6 +385,10 @@ impl AppState {
                     tab.error = Some(load_error_text(&e, &name, lang));
                     tab.generation += 1;
                 }
+            }
+            drop(tabs);
+            if let Some(loaded) = fresh {
+                self.reconcile_notes(&doc_path, &loaded);
             }
         });
     }

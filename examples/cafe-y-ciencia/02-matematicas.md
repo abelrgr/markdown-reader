@@ -12,6 +12,8 @@ $$
 
 Un rendimiento entre el 18 % y el 22 % suele dar una taza equilibrada.
 
+La velocidad del agua es $\vec{v}$, su estimación $\hat{v}$ y la media de varias tazas $\overline{E_1 + E_2}$.
+
 ```math
 \int_0^\infty e^{-x^2}\,dx = \frac{\sqrt{\pi}}{2}
 ```

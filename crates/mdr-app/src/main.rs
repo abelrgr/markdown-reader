@@ -5,6 +5,7 @@
 mod assets;
 mod bridge;
 mod commands;
+mod notes;
 mod state;
 mod system_theme;
 mod ui;

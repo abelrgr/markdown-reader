@@ -33,6 +33,16 @@ const FILES: &[(&str, &str, &[u8])] = &[
         include_bytes!("../../../assets/fonts/JetBrainsMono.ttf"),
     ),
     (
+        "fonts/STIXTwoMath.ttf",
+        "font/ttf",
+        include_bytes!("../../../assets/fonts/STIXTwoMath.ttf"),
+    ),
+    (
+        "icon.png",
+        "image/png",
+        include_bytes!("../../../packaging/icons/markdown-reader-256.png"),
+    ),
+    (
         "mermaid.min.js",
         "text/javascript",
         include_bytes!("../../../assets/vendor/mermaid.min.js"),
@@ -110,37 +120,21 @@ fn media_type(path: &std::path::Path) -> Option<&'static str> {
     })
 }
 
-/// The window icon, drawn in code: an ink-coloured rounded square with a
-/// paper-coloured downward arrow (the "↓" of "M↓").
+/// The window icon: the 128 px app icon, decoded to RGBA.
 pub fn window_icon() -> Option<dioxus::desktop::tao::window::Icon> {
-    const N: u32 = 64;
-    let mut rgba = vec![0u8; (N * N * 4) as usize];
-    let ink = [0x1D, 0x1C, 0x1A];
-    let paper = [0xF4, 0xF3, 0xF0];
-    let radius = 14.0f32;
-    for y in 0..N {
-        for x in 0..N {
-            let (fx, fy) = (x as f32 + 0.5, y as f32 + 0.5);
-            // Rounded-square coverage.
-            let cx = fx.clamp(radius, N as f32 - radius);
-            let cy = fy.clamp(radius, N as f32 - radius);
-            let d = ((fx - cx).powi(2) + (fy - cy).powi(2)).sqrt();
-            let alpha = (radius + 0.5 - d).clamp(0.0, 1.0);
-            if alpha == 0.0 {
-                continue;
-            }
-            // Arrow: a vertical bar and a chevron.
-            let bar = (fx - 32.0).abs() < 4.0 && (14.0..44.0).contains(&fy);
-            let t = fy - 30.0;
-            let chevron = (0.0..20.0).contains(&t) && ((fx - 32.0).abs() - (20.0 - t)).abs() < 4.0;
-            let base = (fy - 52.0).abs() < 3.0 && (fx - 32.0).abs() < 16.0;
-            let c = if bar || chevron || base { paper } else { ink };
-            let i = ((y * N + x) * 4) as usize;
-            rgba[i..i + 3].copy_from_slice(&c);
-            rgba[i + 3] = (alpha * 255.0) as u8;
-        }
+    let bytes: &[u8] = include_bytes!("../../../packaging/icons/markdown-reader-128.png");
+    let mut decoder = png::Decoder::new(std::io::Cursor::new(bytes));
+    decoder.set_transformations(
+        png::Transformations::normalize_to_color8() | png::Transformations::ALPHA,
+    );
+    let mut reader = decoder.read_info().ok()?;
+    let mut rgba = vec![0; reader.output_buffer_size()?];
+    let info = reader.next_frame(&mut rgba).ok()?;
+    rgba.truncate(info.buffer_size());
+    if info.color_type != png::ColorType::Rgba {
+        return None;
     }
-    dioxus::desktop::tao::window::Icon::from_rgba(rgba, N, N).ok()
+    dioxus::desktop::tao::window::Icon::from_rgba(rgba, info.width, info.height).ok()
 }
 
 #[cfg(test)]
@@ -165,7 +159,8 @@ mod tests {
     }
 
     #[test]
-    fn icon_builds() {
-        assert!(window_icon().is_some());
+    fn window_icon_decodes() {
+        let icon = window_icon();
+        assert!(icon.is_some());
     }
 }

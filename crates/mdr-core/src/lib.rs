@@ -6,6 +6,7 @@ pub mod fuzzy;
 pub mod highlight;
 pub mod i18n;
 pub mod localurl;
+pub mod notes;
 pub mod render;
 pub mod search;
 pub mod settings;

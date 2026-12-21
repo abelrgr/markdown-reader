@@ -16,6 +16,22 @@ pub enum BridgeCmd {
         mermaid: bool,
         anchor: Option<String>,
         version: String,
+        /// Positions (`data-sourcepos`) of the blocks notes can be attached to.
+        blocks: Vec<String>,
+    },
+    /// The notes changed: place them, their numbers and highlights again.
+    Notes,
+    /// Add a note on the selected text, or else on the block being read.
+    NoteHere,
+    /// Start or stop choosing a block with the mouse.
+    Pick {
+        on: bool,
+    },
+    ScrollToBlock {
+        pos: String,
+    },
+    ScrollToNote {
+        id: u64,
     },
     /// The colour scheme changed: redraw diagrams.
     Theme,
@@ -65,6 +81,20 @@ enum BridgeMsg {
     },
     Log {
         text: String,
+    },
+    /// Add a note on a block, on the selected text inside it if any.
+    #[serde(rename = "addNote")]
+    AddNote {
+        pos: String,
+        #[serde(default)]
+        exact: Option<String>,
+        #[serde(default)]
+        prefix: String,
+    },
+    /// The block chosen for a note being moved (`None`: cancelled).
+    Pick {
+        #[serde(default)]
+        pos: Option<String>,
     },
 }
 
@@ -137,6 +167,10 @@ fn handle(mut app: AppState, msg: BridgeMsg) {
                 eprintln!("[bridge] {text}");
             }
         }
+        BridgeMsg::AddNote { pos, exact, prefix } => {
+            app.add_note_at(&pos, exact.map(|e| (e, prefix)));
+        }
+        BridgeMsg::Pick { pos } => app.pick_block(pos),
         BridgeMsg::System { dark } => {
             if crate::system_theme::use_webview() && *app.system_dark.peek() != dark {
                 app.system_dark.set(dark);
@@ -147,7 +181,9 @@ fn handle(mut app: AppState, msg: BridgeMsg) {
 
 /// Escape closes the topmost thing that is open.
 fn escape(mut app: AppState) {
-    if app.lightbox.peek().is_some() {
+    if app.note_moving.peek().is_some() {
+        app.cancel_moving_note();
+    } else if app.lightbox.peek().is_some() {
         app.lightbox.set(None);
     } else if *app.overlay.peek() != Overlay::None {
         app.overlay.set(Overlay::None);

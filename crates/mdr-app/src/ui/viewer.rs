@@ -1,10 +1,12 @@
 //! The document: toolbar, reading progress, rendered Markdown and find bar.
 
 use super::Icon;
+use super::notes::{NoteAddControls, NotesBanner, NotesMargin};
 use crate::bridge::BridgeCmd;
 use crate::commands::{self, Cmd};
 use crate::state::AppState;
 use dioxus::prelude::*;
+use mdr_core::i18n::fill;
 use mdr_core::{T, escape_html};
 
 #[component]
@@ -17,7 +19,7 @@ pub fn Viewer() -> Element {
         let Some((id, generation)) = shown() else {
             return;
         };
-        let (mermaid, wants_anchor) = {
+        let (mermaid, wants_anchor, blocks) = {
             let tabs = app.tabs.peek();
             let Some(tab) = tabs.iter().find(|t| t.id == id) else {
                 return;
@@ -25,6 +27,10 @@ pub fn Viewer() -> Element {
             (
                 tab.loaded.as_ref().is_some_and(|l| l.rendered.has_mermaid),
                 tab.loaded.is_some() && tab.anchor.is_some(),
+                tab.loaded
+                    .as_ref()
+                    .map(|l| l.rendered.blocks.iter().map(|b| b.pos.clone()).collect())
+                    .unwrap_or_default(),
             )
         };
         // Only write when there is an anchor to consume, to avoid needless re-renders.
@@ -43,6 +49,7 @@ pub fn Viewer() -> Element {
             mermaid,
             anchor,
             version: format!("{id}-{generation}"),
+            blocks,
         });
         let find = app.find.peek().clone();
         if find.open && !find.query.is_empty() {
@@ -64,6 +71,19 @@ pub fn Viewer() -> Element {
         .map(|v| v.progress)
         .unwrap_or(0.0);
     let find_open = app.find.read().open;
+    let find_revision = app.find.read().revision;
+    let note_count = app.notes.read().count(&tab.path);
+    let notes_shown = app.notes_shown();
+    let notes_label = match commands::key_label(Cmd::NewNote) {
+        Some(k) if note_count == 0 => format!("{} ({k})", app.t(T::NewNote)),
+        _ => app.t(T::CmdToggleNotes).to_string(),
+    };
+    let notes_text = if note_count == 1 {
+        app.t(T::NotesOne).to_string()
+    } else {
+        fill(app.t(T::NotesCount), &[("n", &note_count)])
+    };
+    let moving = app.note_moving.read().is_some();
     let crumbs = breadcrumbs(&app, &tab.path);
     let name = tab.name();
     let html = tab
@@ -83,6 +103,16 @@ pub fn Viewer() -> Element {
                     span { class: "cur", "{name}" }
                 }
                 div { class: "spacer" }
+                button {
+                    class: if notes_shown { "notes-btn on" } else { "notes-btn" },
+                    title: "{notes_label}",
+                    "aria-pressed": if notes_shown { "true" } else { "false" },
+                    onclick: move |_| commands::run(app, Cmd::ToggleNotes),
+                    Icon { name: "note" }
+                    if note_count > 0 {
+                        span { "{notes_text}" }
+                    }
+                }
                 button {
                     class: if find_open { "ib on" } else { "ib" },
                     title: app.t(T::FindInDocument),
@@ -130,7 +160,7 @@ pub fn Viewer() -> Element {
                 }
             }
             if find_open {
-                FindBar {}
+                FindBar { key: "{find_revision}" }
             }
             div { class: "scroller", key: "{tab.id}",
                 if let Some(err) = tab.error.clone() {
@@ -140,11 +170,24 @@ pub fn Viewer() -> Element {
                         button { class: "btn", onclick: move |_| app.reload_active(), {app.t(T::CmdReload)} }
                     }
                 } else if let Some(html) = html {
-                    article {
-                        class: "markdown-body",
-                        "data-gen": "{generation}",
-                        dangerous_inner_html: "{html}",
+                    NotesBanner {}
+                    div { class: if notes_shown { "doc-wrap with-notes" } else { "doc-wrap" },
+                        article {
+                            class: "markdown-body",
+                            "data-gen": "{generation}",
+                            dangerous_inner_html: "{html}",
+                        }
+                        if notes_shown {
+                            NotesMargin {}
+                        }
+                        NoteAddControls {}
                     }
+                }
+            }
+            if moving {
+                div { class: "pick-hint", role: "status",
+                    {app.t(T::NotePickHint)}
+                    button { class: "btn", onclick: move |_| app.cancel_moving_note(), {app.t(T::Cancel)} }
                 }
             }
         }
@@ -203,7 +246,8 @@ fn FindBar() -> Element {
             input {
                 "aria-label": app.t(T::FindPlaceholder),
                 placeholder: app.t(T::FindPlaceholder),
-                value: "{find.query}",
+                // The box owns its text while typing; see `Find::revision`.
+                initial_value: "{find.query}",
                 spellcheck: "false",
                 onmounted: move |e| async move {
                     let _ = e.set_focus(true).await;

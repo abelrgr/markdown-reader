@@ -13,7 +13,7 @@ await (async () => {
   const HANDLED = new Set([
     'mod+k', 'mod+shift+p', 'mod+o', 'mod+shift+o', 'mod+f', 'mod+shift+f', 'mod+w', 'mod+tab', 'mod+shift+tab',
     'mod+pagedown', 'mod+pageup', 'mod+b', 'f11', 'mod+p', 'mod+e', 'mod+,', 'mod+=', 'mod++',
-    'mod+-', 'mod+0', 'mod+r', 'f5', 'mod+q', 'f1', 'mod+shift+l', 'f3', 'shift+f3', 'mod+g', 'mod+shift+g',
+    'mod+-', 'mod+0', 'mod+r', 'f5', 'mod+q', 'f1', 'mod+shift+l', 'mod+shift+n', 'f3', 'shift+f3', 'mod+g', 'mod+shift+g',
   ]);
 
   const scheme = matchMedia('(prefers-color-scheme: dark)');
@@ -44,6 +44,7 @@ await (async () => {
   document.addEventListener('dragstart', (e) => e.preventDefault());
 
   document.addEventListener('click', (e) => {
+    if (document.body.classList.contains('picking')) return;
     const copy = e.target.closest('.copy-code');
     if (copy) {
       e.preventDefault();
@@ -179,10 +180,19 @@ await (async () => {
   let findRanges = [];
   let findIndex = -1;
   let findQuery = '';
+  // WebKitGTK does not repaint text whose highlight was removed, so earlier matches stay painted
+  // while typing. Changing the article's opacity for one frame repaints it.
+  const repaintFind = () => {
+    const art = article();
+    if (!art) return;
+    art.style.opacity = '0.999';
+    requestAnimationFrame(() => { art.style.opacity = ''; });
+  };
   const clearFind = () => {
     findRanges = [];
     findIndex = -1;
     if (window.CSS && CSS.highlights) { CSS.highlights.delete('mdr-find'); CSS.highlights.delete('mdr-find-current'); }
+    repaintFind();
   };
   const runFind = (query, step) => {
     const art = article();
@@ -212,12 +222,299 @@ await (async () => {
     if (window.CSS && CSS.highlights && window.Highlight) {
       CSS.highlights.set('mdr-find', new Highlight(...findRanges));
       if (findIndex >= 0) CSS.highlights.set('mdr-find-current', new Highlight(findRanges[findIndex]));
+      repaintFind();
     }
     if (findIndex >= 0) {
       const el = findRanges[findIndex].startContainer.parentElement;
       el && el.scrollIntoView({ block: 'center' });
     }
     send({ type: 'find', current: findIndex + 1, total: findRanges.length });
+  };
+
+  // Sticky notes. Rust renders the notes column in document order; this places each note next to
+  // its block, numbers the blocks (pins), highlights quoted text and runs the controls that add or
+  // move notes. Blocks are the elements whose data-sourcepos Rust listed.
+  let blockSet = new Set();
+  const COLORS = ['yellow', 'pink', 'green', 'blue'];
+  const docWrap = () => document.querySelector('.scroller .doc-wrap');
+  const blockEl = (pos) => {
+    const a = article();
+    return pos && a ? a.querySelector('[data-sourcepos="' + CSS.escape(pos) + '"]') : null;
+  };
+  const blockAt = (node) => {
+    const a = article();
+    let el = node && (node.nodeType === 1 ? node : node.parentElement);
+    while (el && el !== a) {
+      if (el.dataset && blockSet.has(el.dataset.sourcepos)) return el;
+      el = el.parentElement;
+    }
+    return null;
+  };
+  const norm = (t) => t.replace(/\s+/g, ' ');
+  // The range of `exact` inside a block, choosing the occurrence that follows `prefix`.
+  const quoteRange = (block, exact, prefix) => {
+    const nodes = [];
+    let text = '';
+    const walker = document.createTreeWalker(block, NodeFilter.SHOW_TEXT);
+    for (let n = walker.nextNode(); n; n = walker.nextNode()) {
+      if (n.parentElement && n.parentElement.closest('.copy-code')) continue;
+      nodes.push([n, text.length]);
+      text += n.nodeValue;
+    }
+    // Compare with white space collapsed, keeping a map back to the raw offsets.
+    let flat = '', map = [];
+    for (let i = 0; i < text.length; i++) {
+      const ws = /\s/.test(text[i]);
+      if (ws && flat.endsWith(' ')) continue;
+      flat += ws ? ' ' : text[i];
+      map.push(i);
+    }
+    let at = -1;
+    const p = norm(prefix || '').trimEnd();
+    for (let i = flat.indexOf(exact); i !== -1; i = flat.indexOf(exact, i + 1)) {
+      if (at === -1) at = i;
+      if (p && flat.slice(0, i).trimEnd().endsWith(p)) { at = i; break; }
+    }
+    if (at === -1) return null;
+    const point = (offset) => {
+      for (let k = nodes.length - 1; k >= 0; k--) {
+        if (nodes[k][1] <= offset) return [nodes[k][0], offset - nodes[k][1]];
+      }
+      return null;
+    };
+    const start = point(map[at]);
+    const end = point(map[at + exact.length - 1] + 1);
+    if (!start || !end) return null;
+    const r = new Range();
+    r.setStart(start[0], start[1]);
+    r.setEnd(end[0], end[1]);
+    return r;
+  };
+  let layoutQueued = false;
+  const layoutNotes = () => {
+    layoutQueued = false;
+    const wrap = docWrap();
+    const pins = wrap && wrap.querySelector('.note-pins');
+    const margin = wrap && wrap.querySelector('.notes-margin');
+    const ranges = { yellow: [], pink: [], green: [], blue: [] };
+    let html = '';
+    const art = article();
+    if (art) for (const el of art.querySelectorAll('[data-noted]')) delete el.dataset.noted;
+    if (wrap && margin) {
+      const w = wrap.getBoundingClientRect();
+      const base = margin.getBoundingClientRect().top;
+      const seen = new Map();
+      let y = 0;
+      for (const n of margin.querySelectorAll(':scope > .anote')) {
+        const b = blockEl(n.dataset.pos);
+        let top = b ? b.getBoundingClientRect().top - base : y;
+        top = Math.max(top, y);
+        n.style.top = top + 'px';
+        y = top + n.offsetHeight + 14;
+        if (!b) continue;
+        b.dataset.noted = '1';
+        const r = b.getBoundingClientRect();
+        const key = n.dataset.pos;
+        const pin = seen.get(key) || { top: r.top - w.top, left: r.left - w.left, nums: [], color: n.dataset.color, id: n.dataset.note };
+        pin.nums.push(n.dataset.num);
+        seen.set(key, pin);
+        if (n.dataset.exact && COLORS.includes(n.dataset.color)) {
+          const q = quoteRange(b, n.dataset.exact, n.dataset.prefix);
+          if (q) ranges[n.dataset.color].push(q);
+        }
+      }
+      const lost = margin.querySelector(':scope > .notes-lost');
+      if (lost) { lost.style.top = y + 'px'; y += lost.offsetHeight; }
+      margin.style.minHeight = y + 'px';
+      for (const pin of seen.values()) {
+        html += '<span class="pin note-' + pin.color + '" data-note="' + pin.id + '" style="top:' +
+          Math.round(pin.top + 4) + 'px;left:' + Math.round(pin.left - 32) + 'px">' + pin.nums.join('·') + '</span>';
+      }
+    }
+    if (pins && pins.innerHTML !== html) pins.innerHTML = html;
+    if (window.CSS && CSS.highlights && window.Highlight) {
+      for (const c of COLORS) {
+        if (ranges[c].length) CSS.highlights.set('note-' + c, new Highlight(...ranges[c]));
+        else CSS.highlights.delete('note-' + c);
+      }
+      repaintFind();
+    }
+  };
+  const queueLayout = () => {
+    if (layoutQueued) return;
+    layoutQueued = true;
+    requestAnimationFrame(layoutNotes);
+  };
+  // Heights change with images, diagrams, fonts, typing and the window size.
+  const resized = new ResizeObserver(queueLayout);
+  let observed = [];
+  const observeLayout = () => {
+    for (const el of observed) resized.unobserve(el);
+    observed = [article(), document.querySelector('.scroller .notes-margin')].filter(Boolean);
+    for (const el of observed) resized.observe(el);
+    queueLayout();
+  };
+  new MutationObserver((records) => {
+    for (const r of records) {
+      const t = r.target.nodeType === 1 ? r.target : r.target.parentElement;
+      if (!t || t.closest('.note-pins')) continue;
+      if (t.closest('.notes-margin') || t.classList.contains('doc-wrap') || t.classList.contains('scroller')) {
+        observeLayout();
+        return;
+      }
+    }
+  }).observe(document.body, { childList: true, subtree: true });
+  document.addEventListener('input', (e) => { if (e.target.closest && e.target.closest('.notes-margin')) queueLayout(); }, true);
+
+  // A note's block lights up while the pointer is on the note; a pin opens its note.
+  let lit = null;
+  const light = (el) => {
+    if (lit === el) return;
+    if (lit) lit.classList.remove('note-target');
+    lit = el;
+    if (lit) lit.classList.add('note-target');
+  };
+  document.addEventListener('mouseover', (e) => {
+    const n = e.target.closest && e.target.closest('.notes-margin .anote');
+    light(n ? blockEl(n.dataset.pos) : null);
+  });
+  const showNote = (id) => {
+    const n = document.querySelector('.notes-margin .anote[data-note="' + CSS.escape(String(id)) + '"]');
+    if (!n) return false;
+    n.scrollIntoView({ block: 'center' });
+    n.classList.add('flash');
+    setTimeout(() => n.classList.remove('flash'), 1200);
+    return true;
+  };
+  document.addEventListener('click', (e) => {
+    const pin = e.target.closest && e.target.closest('.note-pins .pin');
+    if (!pin) return;
+    if (showNote(pin.dataset.note)) {
+      const t = document.querySelector('.notes-margin .anote[data-note="' + CSS.escape(pin.dataset.note) + '"] textarea');
+      t && t.focus({ preventScroll: true });
+    }
+  });
+  const showBlock = (pos) => {
+    const b = blockEl(pos);
+    if (!b) return;
+    b.scrollIntoView({ block: 'center' });
+    b.classList.add('note-flash');
+    setTimeout(() => b.classList.remove('note-flash'), 1400);
+  };
+
+  // Adding notes: a "+" beside the block under the pointer, and a bar over selected text.
+  let hoverPos = null;
+  let picking = false;
+  const addBtn = () => document.querySelector('.scroller .block-add');
+  const selBar = () => document.querySelector('.scroller .sel-bar');
+  document.addEventListener('mousemove', (e) => {
+    const btn = addBtn();
+    const wrap = docWrap();
+    if (!btn || !wrap) return;
+    if (e.target.closest && e.target.closest('.block-add')) return;
+    const b = !picking && e.target.closest && e.target.closest('.scroller .markdown-body') ? blockAt(e.target) : null;
+    if (picking) {
+      const t = e.target.closest && e.target.closest('.scroller .markdown-body') ? blockAt(e.target) : null;
+      document.querySelectorAll('.pick-target').forEach((el) => el !== t && el.classList.remove('pick-target'));
+      if (t) t.classList.add('pick-target');
+    }
+    if (!b) {
+      if (!(e.target.closest && e.target.closest('.scroller .doc-wrap'))) btn.hidden = true;
+      return;
+    }
+    const w = wrap.getBoundingClientRect();
+    const a = article().getBoundingClientRect();
+    const r = b.getBoundingClientRect();
+    hoverPos = b.dataset.sourcepos;
+    btn.style.top = Math.round(r.top - w.top) + 'px';
+    btn.style.left = Math.round(a.right - w.left - 34) + 'px';
+    btn.hidden = false;
+  });
+  document.addEventListener('click', (e) => {
+    if (picking) {
+      const inDoc = e.target.closest && e.target.closest('.scroller .markdown-body');
+      const b = inDoc ? blockAt(e.target) : null;
+      if (b) {
+        e.preventDefault();
+        e.stopPropagation();
+        send({ type: 'pick', pos: b.dataset.sourcepos });
+      }
+      return;
+    }
+    const btn = e.target.closest && e.target.closest('.scroller .block-add');
+    if (btn && hoverPos) { send({ type: 'addNote', pos: hoverPos }); btn.hidden = true; }
+  }, true);
+
+  let selection = null;
+  const readSelection = () => {
+    const sel = document.getSelection();
+    if (!sel || sel.isCollapsed || !sel.rangeCount) return null;
+    const range = sel.getRangeAt(0);
+    const a = article();
+    if (!a || !a.contains(range.commonAncestorContainer)) return null;
+    const b = blockAt(range.startContainer);
+    if (!b || b !== blockAt(range.endContainer)) return null;
+    const exact = norm(sel.toString()).trim();
+    if (!exact) return null;
+    const before = new Range();
+    before.setStart(b, 0);
+    before.setEnd(range.startContainer, range.startOffset);
+    return { pos: b.dataset.sourcepos, exact, prefix: norm(before.toString()).slice(-40), rect: range.getBoundingClientRect() };
+  };
+  let selTimer = 0;
+  document.addEventListener('selectionchange', () => {
+    clearTimeout(selTimer);
+    selTimer = setTimeout(() => {
+      const bar = selBar();
+      const wrap = docWrap();
+      if (!bar || !wrap) return;
+      selection = readSelection();
+      if (!selection) { bar.hidden = true; return; }
+      const w = wrap.getBoundingClientRect();
+      bar.hidden = false;
+      const top = selection.rect.top - w.top - bar.offsetHeight - 8;
+      bar.style.top = Math.round(top < 0 ? selection.rect.bottom - w.top + 8 : top) + 'px';
+      bar.style.left = Math.round(Math.max(0, selection.rect.left - w.left)) + 'px';
+    }, 120);
+  });
+  // Clicking the bar must not drop the selection before the click arrives.
+  document.addEventListener('mousedown', (e) => {
+    if (e.target.closest && e.target.closest('.sel-bar')) e.preventDefault();
+  }, true);
+  document.addEventListener('click', (e) => {
+    const act = e.target.closest && e.target.closest('.sel-bar [data-act]');
+    if (!act || !selection) return;
+    if (act.dataset.act === 'note') {
+      send({ type: 'addNote', pos: selection.pos, exact: selection.exact, prefix: selection.prefix });
+    } else {
+      send({ type: 'copy', text: document.getSelection().toString() });
+    }
+    document.getSelection().removeAllRanges();
+    selBar().hidden = true;
+  });
+  // Ctrl+Shift+N: the selected text, or else the first block in view.
+  const noteHere = () => {
+    const sel = readSelection();
+    if (sel) {
+      send({ type: 'addNote', pos: sel.pos, exact: sel.exact, prefix: sel.prefix });
+      document.getSelection().removeAllRanges();
+      return;
+    }
+    const s = scroller();
+    const a = article();
+    if (!s || !a) return;
+    const limit = s.getBoundingClientRect().top + 48;
+    for (const el of a.querySelectorAll('[data-sourcepos]')) {
+      if (!blockSet.has(el.dataset.sourcepos)) continue;
+      if (el.getBoundingClientRect().bottom > limit) { send({ type: 'addNote', pos: el.dataset.sourcepos }); return; }
+    }
+  };
+  const setPicking = (on) => {
+    picking = on;
+    document.body.classList.toggle('picking', on);
+    if (!on) document.querySelectorAll('.pick-target').forEach((el) => el.classList.remove('pick-target'));
+    const btn = addBtn();
+    if (btn) btn.hidden = true;
   };
 
   const afterPaint = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
@@ -242,8 +539,15 @@ await (async () => {
         report();
         if (findQuery) runFind(findQuery, 0);
         if (msg.mermaid) runMermaid(isDark());
+        blockSet = new Set(msg.blocks || []);
+        observeLayout();
         break;
       }
+      case 'notes': await afterPaint(); observeLayout(); break;
+      case 'noteHere': noteHere(); break;
+      case 'pick': setPicking(!!msg.on); break;
+      case 'scrollToBlock': showBlock(msg.pos); break;
+      case 'scrollToNote': await afterPaint(); showNote(msg.id); break;
       case 'theme':
         await afterPaint();
         document.querySelectorAll('.markdown-body pre.mermaid').forEach((el) => {
@@ -256,7 +560,13 @@ await (async () => {
       case 'findClear': findQuery = ''; clearFind(); break;
       case 'getHtml': {
         const art = article();
-        send({ type: 'html', html: art ? art.innerHTML : '' });
+        // Without the marks notes leave on the page.
+        const copy = art ? art.cloneNode(true) : null;
+        if (copy) {
+          copy.querySelectorAll('[data-noted]').forEach((el) => el.removeAttribute('data-noted'));
+          copy.querySelectorAll('.note-target, .note-flash, .pick-target').forEach((el) => el.classList.remove('note-target', 'note-flash', 'pick-target'));
+        }
+        send({ type: 'html', html: copy ? copy.innerHTML : '' });
         break;
       }
       case 'print': window.print(); break;
