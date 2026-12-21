@@ -3,19 +3,23 @@
 mod aids;
 mod changes;
 mod chrome;
+mod epub;
+mod graph;
 mod history;
 mod icons;
-mod notes;
+pub mod notes;
 mod palette;
 pub mod present;
+mod review;
 mod settings;
 mod sidebar;
 mod speech;
-mod viewer;
+mod tasks;
+pub mod viewer;
 mod welcome;
 
 use crate::bridge::{self, BridgeCmd};
-use crate::state::{AppState, Overlay};
+use crate::state::{AppState, MainView, Overlay};
 use crate::watch::Watcher;
 use dioxus::core::spawn_forever;
 use dioxus::prelude::*;
@@ -95,7 +99,18 @@ pub fn Root() -> Element {
         Rc::new(RefCell::new(Watcher::new(tx)))
     });
     use_effect(move || {
-        let paths: Vec<PathBuf> = app.tabs.read().iter().map(|t| t.path.clone()).collect();
+        let paths: Vec<PathBuf> = app
+            .tabs
+            .read()
+            .iter()
+            .flat_map(|t| {
+                let mut v = vec![t.path.clone()];
+                if let Some(l) = &t.loaded {
+                    v.extend(l.rendered.embeds.iter().cloned());
+                }
+                v
+            })
+            .collect();
         let folder = app.folder.read().as_ref().map(|f| f.tree.root.clone());
         watcher.borrow_mut().sync(&paths, folder.as_deref());
     });
@@ -179,6 +194,7 @@ pub fn Root() -> Element {
         s.font_size, s.line_height, s.width, s.zoom
     );
     let has_tab = app.active.read().is_some();
+    let main_view = *app.main_view.read();
     let show_sidebar = s.sidebar_visible && !focus && (has_tab || app.folder.read().is_some());
     drop(s);
     let lang = app.lang().code();
@@ -226,10 +242,12 @@ pub fn Root() -> Element {
                 if show_sidebar {
                     sidebar::Sidebar {}
                 }
-                if has_tab {
-                    viewer::Viewer {}
-                } else {
-                    welcome::Welcome {}
+                match main_view {
+                    MainView::Graph => rsx! { graph::GraphView {} },
+                    MainView::Tasks => rsx! { tasks::TasksView {} },
+                    MainView::Review => rsx! { review::ReviewView {} },
+                    _ if has_tab => rsx! { viewer::Viewer {} },
+                    _ => rsx! { welcome::Welcome {} },
                 }
             }
             chrome::StatusBar {}
@@ -237,6 +255,7 @@ pub fn Root() -> Element {
                 Overlay::Palette(mode) => rsx! { palette::Palette { key: "{mode:?}", mode } },
                 Overlay::Settings(section) => rsx! { settings::SettingsDialog { section } },
                 Overlay::ExportNotes => rsx! { notes::ExportNotesDialog {} },
+                Overlay::Epub => rsx! { epub::EpubDialog {} },
                 Overlay::None => rsx! {},
             }
             if dragging {

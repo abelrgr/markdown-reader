@@ -13,7 +13,7 @@ await (async () => {
   const HANDLED = new Set([
     'mod+k', 'mod+shift+p', 'mod+o', 'mod+shift+o', 'mod+f', 'mod+shift+f', 'mod+w', 'mod+tab', 'mod+shift+tab',
     'mod+pagedown', 'mod+pageup', 'mod+b', 'f11', 'mod+p', 'mod+e', 'mod+,', 'mod+=', 'mod++',
-    'mod+-', 'mod+0', 'mod+r', 'f5', 'mod+q', 'f1', 'mod+shift+l', 'mod+shift+n', 'mod+shift+s', 'mod+shift+enter', 'mod+shift+h', 'f3', 'shift+f3', 'mod+g', 'mod+shift+g',
+    'mod+-', 'mod+0', 'mod+r', 'f5', 'mod+q', 'f1', 'mod+shift+l', 'mod+shift+n', 'mod+shift+s', 'mod+shift+enter', 'mod+shift+h', 'mod+shift+m', 'mod+shift+u', 'mod+shift+r', 'mod+shift+t', 'f3', 'shift+f3', 'mod+g', 'mod+shift+g',
   ]);
 
   const scheme = matchMedia('(prefers-color-scheme: dark)');
@@ -63,6 +63,9 @@ await (async () => {
     if (!a) return;
     e.preventDefault();
     const href = a.getAttribute('href') || '';
+    if (a.closest('.side-scroller')) { send({ type: 'link', href, side: true }); return; }
+    if ((e.ctrlKey || e.metaKey) && e.altKey) { send({ type: 'link', href, beside: true }); return; }
+    if (href.startsWith('#^')) { send({ type: 'link', href, new_tab: false }); return; }
     if (href.startsWith('#')) { scrollToId(decodeURIComponent(href.slice(1))); return; }
     send({ type: 'link', href, new_tab: e.ctrlKey || e.metaKey });
   }, true);
@@ -428,7 +431,7 @@ await (async () => {
     const r = b.getBoundingClientRect();
     hoverPos = b.dataset.sourcepos;
     btn.style.top = Math.round(r.top - w.top) + 'px';
-    btn.style.left = Math.round(a.right - w.left - 34) + 'px';
+    btn.style.left = Math.round(a.right - w.left - 66) + 'px';
     btn.hidden = false;
   });
   document.addEventListener('click', (e) => {
@@ -443,7 +446,15 @@ await (async () => {
       return;
     }
     const btn = e.target.closest && e.target.closest('.scroller .block-add');
-    if (btn && hoverPos) { send({ type: 'addNote', pos: hoverPos }); btn.hidden = true; }
+    if (btn && hoverPos) {
+      if (e.target.closest('.ba-link')) {
+        const r = btn.getBoundingClientRect();
+        send({ type: 'blockLink', pos: hoverPos, x: r.left, y: r.bottom });
+      } else {
+        send({ type: 'addNote', pos: hoverPos });
+      }
+      btn.hidden = true;
+    }
   }, true);
 
   let selection = null;
@@ -487,6 +498,8 @@ await (async () => {
     if (!act || !selection) return;
     if (act.dataset.act === 'note') {
       send({ type: 'addNote', pos: selection.pos, exact: selection.exact, prefix: selection.prefix });
+    } else if (act.dataset.act === 'hl') {
+      send({ type: 'highlight', pos: selection.pos, exact: selection.exact, prefix: selection.prefix, color: act.dataset.color });
     } else {
       send({ type: 'copy', text: document.getSelection().toString() });
     }
@@ -968,6 +981,103 @@ await (async () => {
   };
   addEventListener('afterprint', printNotesDone);
 
+  // Embedded notes (![[Note]]): fold them, and let long ones show everything.
+  const setupEmbeds = () => {
+    const art = article();
+    if (!art) return;
+    for (const f of art.querySelectorAll('figure.embed')) {
+      const body = f.querySelector('.embed-body');
+      f.classList.toggle('long', !!body && body.scrollHeight > body.clientHeight + 8);
+    }
+  };
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest && e.target.closest('figure.embed .embed-toggle, figure.embed .embed-more');
+    if (!t) return;
+    const f = t.closest('figure.embed');
+    if (t.classList.contains('embed-toggle')) f.classList.toggle('folded');
+    else f.classList.add('expanded');
+    queueLayout();
+  });
+
+  // Colour highlights: Rust sends them; each is drawn with the CSS Custom Highlight API, and a click
+  // on highlighted text opens its popover.
+  let hlItems = [];
+  let hlRanges = [];
+  const drawHighlights = () => {
+    hlRanges = [];
+    const byColor = { yellow: [], pink: [], green: [], blue: [] };
+    for (const h of hlItems) {
+      const b = blockEl(h.pos);
+      const r = b && quoteRange(b, h.exact, h.prefix);
+      if (!r) continue;
+      hlRanges.push([h.id, r]);
+      (byColor[h.color] || byColor.yellow).push(r);
+    }
+    if (window.CSS && CSS.highlights && window.Highlight) {
+      for (const c of COLORS) {
+        if (byColor[c].length) CSS.highlights.set('hl-' + c, new Highlight(...byColor[c]));
+        else CSS.highlights.delete('hl-' + c);
+      }
+      repaintFind();
+    }
+  };
+  document.addEventListener('click', (e) => {
+    if (!hlRanges.length || picking || e.target.closest('a, button, input, .sel-bar')) return;
+    if (!document.getSelection().isCollapsed) return;
+    const art = article();
+    if (!art || !art.contains(e.target)) return;
+    const caret = document.caretRangeFromPoint && document.caretRangeFromPoint(e.clientX, e.clientY);
+    if (!caret) return;
+    for (const [id, r] of hlRanges) {
+      if (r.comparePoint(caret.startContainer, caret.startOffset) === 0) {
+        send({ type: 'hlClick', id, x: e.clientX, y: e.clientY });
+        return;
+      }
+    }
+  });
+  const highlightHere = () => {
+    const sel = readSelection();
+    if (!sel) return;
+    send({ type: 'highlight', pos: sel.pos, exact: sel.exact, prefix: sel.prefix, color: 'yellow' });
+    document.getSelection().removeAllRanges();
+  };
+
+  // A second document beside the main one; with sync on, it follows the main one heading by heading.
+  let sideSync = false;
+  const sideScroller = () => document.querySelector('.side-scroller');
+  const headsOf = (root) => (root ? [...root.querySelectorAll('h1, h2, h3, h4, h5, h6')] : []);
+  let syncing = false;
+  const syncSide = () => {
+    const s = scroller();
+    const side = sideScroller();
+    if (!sideSync || !s || !side || syncing) return;
+    const mainHeads = headsOf(article());
+    const sideHeads = headsOf(side.querySelector('.markdown-body'));
+    if (!mainHeads.length || !sideHeads.length) return;
+    const top = s.getBoundingClientRect().top + 24;
+    let i = -1;
+    for (let k = 0; k < mainHeads.length; k++) { if (mainHeads[k].getBoundingClientRect().top <= top) i = k; else break; }
+    const pos = (el, box) => el.getBoundingClientRect().top - box.getBoundingClientRect().top + box.scrollTop;
+    let target;
+    if (i < 0) {
+      target = s.scrollTop / Math.max(1, pos(mainHeads[0], s)) * pos(sideHeads[0], side);
+    } else {
+      const a0 = pos(mainHeads[i], s);
+      const a1 = i + 1 < mainHeads.length ? pos(mainHeads[i + 1], s) : s.scrollHeight;
+      const frac = Math.min(1, Math.max(0, (s.scrollTop + 24 - a0) / Math.max(1, a1 - a0)));
+      const j = Math.min(i, sideHeads.length - 1);
+      const b0 = pos(sideHeads[j], side);
+      const b1 = j + 1 < sideHeads.length ? pos(sideHeads[j + 1], side) : side.scrollHeight;
+      target = b0 + frac * (b1 - b0) - 24;
+    }
+    syncing = true;
+    side.scrollTop = Math.max(0, target);
+    requestAnimationFrame(() => { syncing = false; });
+  };
+  document.addEventListener('scroll', (e) => {
+    if (e.target.classList && e.target.classList.contains('scroller')) requestAnimationFrame(syncSide);
+  }, true);
+
   const afterPaint = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 
   for (;;) {
@@ -993,6 +1103,7 @@ await (async () => {
         blockSet = new Set(msg.blocks || []);
         setupTasks(!!msg.tasks);
         setupTables(msg.table_labels);
+        setupEmbeds();
         if (presenting) enterPresent(slideAt);
         observeLayout();
         break;
@@ -1001,6 +1112,13 @@ await (async () => {
       case 'noteHere': noteHere(); break;
       case 'pick': setPicking(!!msg.on); break;
       case 'scrollToBlock': showBlock(msg.pos); break;
+      case 'scrollToLine': {
+        const a = article();
+        const el = a && [...a.querySelectorAll('[data-sourcepos]')].find((e) => e.dataset.sourcepos.split(':')[0] === String(msg.line) && e.tagName === 'LI')
+          || a && a.querySelector('[data-sourcepos^="' + msg.line + ':"]');
+        if (el) showBlock(el.dataset.sourcepos);
+        break;
+      }
       case 'scrollToNote': await afterPaint(); showNote(msg.id); break;
       case 'theme':
         await afterPaint();
@@ -1048,6 +1166,10 @@ await (async () => {
         break;
       }
       case 'speak': speakAt(msg.index); break;
+      case 'side': sideSync = !!msg.on && !!msg.sync; await afterPaint(); syncSide(); break;
+      case 'sideRendered': await afterPaint(); if (msg.mermaid) runMermaid(isDark()); syncSide(); break;
+      case 'highlights': await afterPaint(); hlItems = msg.items || []; drawHighlights(); break;
+      case 'highlightHere': highlightHere(); break;
       case 'printNotes':
         await afterPaint();
         await afterPaint();

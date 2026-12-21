@@ -74,6 +74,14 @@ fn shape(name: &str) -> &'static str {
             r#"<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>"#
         }
         "chevron-left" => r#"<path d="m15 6-6 6 6 6"/>"#,
+        "graph" => {
+            r#"<circle cx="6" cy="6" r="2.5"/><circle cx="18" cy="8" r="2.5"/><circle cx="10" cy="18" r="2.5"/><path d="M8.3 7 15.6 7.6M7 8.3l2.2 7.3M16.6 10.1l-4.8 6"/>"#
+        }
+        "cards" => {
+            r#"<rect x="3" y="7" width="14" height="13" rx="2"/><path d="M7 4h12a2 2 0 0 1 2 2v11"/>"#
+        }
+        "columns" => r#"<rect x="3" y="4" width="18" height="16" rx="2"/><path d="M12 4v16"/>"#,
+        "swap" => r#"<path d="M7 7h13l-3-3M17 17H4l3 3"/>"#,
         "check" => r#"<path d="m5 12 5 5 9-10"/>"#,
         "arrow-left" => r#"<path d="M19 12H5m6-6-6 6 6 6"/>"#,
         _ => r#"<circle cx="12" cy="12" r="2"/>"#,

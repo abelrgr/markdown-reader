@@ -109,6 +109,8 @@ pub struct LinkRef {
 
 static WIKI: LazyLock<regex::Regex> =
     LazyLock::new(|| regex::Regex::new(r"!?\[\[([^\[\]|]+)(?:\|[^\[\]]*)?\]\]").expect("valid"));
+static CODE_SPAN: LazyLock<regex::Regex> =
+    LazyLock::new(|| regex::Regex::new(r"`[^`]*`").expect("valid"));
 static MD_LINK: LazyLock<regex::Regex> = LazyLock::new(|| {
     regex::Regex::new(
         r#"\]\(\s*<?([^()\s<>]+?\.(?:md|markdown|mdown|mkd))(?:#[^)\s]*)?>?(?:\s+"[^"]*")?\s*\)"#,
@@ -137,6 +139,8 @@ pub fn scan(text: &str, doc: &Path, index: &WikiIndex) -> Vec<LinkRef> {
             continue;
         }
         let context = shorten(plain(line.trim()).trim());
+        // Links written inside `code` are examples, not links.
+        let line = &*CODE_SPAN.replace_all(line, "");
         for c in WIKI.captures_iter(line) {
             let (name, _) = split_target(&c[1]);
             if name.is_empty() {
@@ -177,7 +181,7 @@ static MARKER: LazyLock<regex::Regex> = LazyLock::new(|| {
 });
 
 /// A source line as plain text: links as their labels, without list or heading markers.
-fn plain(line: &str) -> String {
+pub fn plain(line: &str) -> String {
     let s = WIKI_TEXT.replace_all(line, |c: &regex::Captures| {
         let pick = |i| {
             c.get(i)
@@ -207,23 +211,44 @@ pub struct LinkIndex {
     pub index: std::sync::Arc<WikiIndex>,
     /// Outgoing links of each document.
     pub outgoing: BTreeMap<PathBuf, Vec<LinkRef>>,
+    /// Front matter `tags` and titles of each document.
+    pub tags: BTreeMap<PathBuf, Vec<String>>,
+    pub titles: BTreeMap<PathBuf, String>,
 }
 
 impl LinkIndex {
     pub fn build(files: &[PathBuf]) -> Self {
         let index = WikiIndex::new(files);
-        let outgoing = files
+        type Scanned = (PathBuf, Vec<LinkRef>, Vec<String>, Option<String>);
+        let scanned: Vec<Scanned> = files
             .par_iter()
             .filter_map(|f| {
                 let doc = crate::document::load(f).ok()?;
                 let links = scan(&doc.text, f, &index);
-                (!links.is_empty()).then(|| (f.clone(), links))
+                Some((
+                    f.clone(),
+                    links,
+                    front_tags(&doc.text),
+                    crate::render::doc_title(&doc.text),
+                ))
             })
             .collect();
-        Self {
+        let mut out = Self {
             index: std::sync::Arc::new(index),
-            outgoing,
+            ..Default::default()
+        };
+        for (f, links, tags, title) in scanned {
+            if !links.is_empty() {
+                out.outgoing.insert(f.clone(), links);
+            }
+            if !tags.is_empty() {
+                out.tags.insert(f.clone(), tags);
+            }
+            if let Some(t) = title {
+                out.titles.insert(f, t);
+            }
         }
+        out
     }
 
     /// Documents that link to `doc`, each with the lines that do.
@@ -241,6 +266,41 @@ impl LinkIndex {
             })
             .collect()
     }
+}
+
+/// The `tags` of a document's front matter: `tags: [a, b]`, `tags: a, b` or a `- a` list.
+pub fn front_tags(text: &str) -> Vec<String> {
+    let mut lines = text.lines();
+    if lines.next().map(str::trim_end) != Some("---") {
+        return Vec::new();
+    }
+    let clean = |s: &str| s.trim().trim_matches(['"', '\'', '#']).trim().to_string();
+    let mut tags = Vec::new();
+    let mut in_list = false;
+    for l in lines {
+        if l.trim_end() == "---" {
+            break;
+        }
+        if in_list {
+            match l.trim_start().strip_prefix("- ") {
+                Some(t) => {
+                    tags.push(clean(t));
+                    continue;
+                }
+                None => in_list = false,
+            }
+        }
+        if let Some(rest) = l.strip_prefix("tags:") {
+            let rest = rest.trim();
+            if rest.is_empty() {
+                in_list = true;
+            } else {
+                tags.extend(rest.trim_matches(['[', ']']).split(',').map(clean));
+            }
+        }
+    }
+    tags.retain(|t| !t.is_empty());
+    tags
 }
 
 fn dedup(mut v: Vec<String>) -> Vec<String> {
@@ -308,4 +368,49 @@ mod tests {
             "Read Bloom and the plan"
         );
     }
+}
+
+/// The text of the blocks the user copied links to, so that a link whose block changed can still
+/// find the most similar one. Stored in `block-links.json`.
+#[derive(Clone, Debug, Default, PartialEq, serde::Serialize, serde::Deserialize)]
+#[serde(default)]
+pub struct BlockLinks {
+    pub texts: BTreeMap<String, String>,
+}
+
+/// At most this many blocks are remembered.
+pub const MAX_BLOCK_LINKS: usize = 2000;
+
+impl BlockLinks {
+    fn key(path: &Path, anchor: &str) -> String {
+        format!(
+            "{}#{}",
+            path.to_string_lossy(),
+            anchor.trim_start_matches('^')
+        )
+    }
+
+    pub fn remember(&mut self, path: &Path, anchor: &str, text: &str) {
+        self.texts.insert(Self::key(path, anchor), text.to_string());
+        while self.texts.len() > MAX_BLOCK_LINKS {
+            let first = self.texts.keys().next().cloned();
+            if let Some(k) = first {
+                self.texts.remove(&k);
+            }
+        }
+    }
+
+    pub fn text(&self, path: &Path, anchor: &str) -> Option<&str> {
+        self.texts.get(&Self::key(path, anchor)).map(String::as_str)
+    }
+}
+
+/// The block most like `text`, and how alike (0 to 1), if any is at least a little alike.
+pub fn most_similar(blocks: &[crate::render::Block], text: &str) -> Option<(usize, f32)> {
+    blocks
+        .iter()
+        .enumerate()
+        .map(|(i, b)| (i, crate::notes::similarity(&b.text, text)))
+        .filter(|(_, s)| *s >= 0.3)
+        .max_by(|a, b| a.1.total_cmp(&b.1))
 }

@@ -23,6 +23,7 @@ serde_json = "1"
 futures-util = "0.3"
 dark-light = "3"
 png = "0.18"
+regex = "1.13"
 
 [package.metadata.deb]
 name = "markdown-reader"

@@ -201,7 +201,7 @@ fn Behavior() -> Element {
     let s = app.settings.read().clone();
     type Get = fn(&Settings) -> bool;
     type Set = fn(&mut Settings, bool);
-    let toggles: [(T, T, Get, Set); 8] = [
+    let toggles: [(T, T, Get, Set); 9] = [
         (
             T::RestoreSession,
             T::RestoreSessionHelp,
@@ -243,6 +243,12 @@ fn Behavior() -> Element {
             T::EditTasksHelp,
             |s| s.edit_tasks,
             |s, v| s.edit_tasks = v,
+        ),
+        (
+            T::EmbedsAsLinks,
+            T::EmbedsAsLinksHelp,
+            |s| s.embeds_as_links,
+            |s, v| s.embeds_as_links = v,
         ),
         (
             T::SectionMinutesSetting,

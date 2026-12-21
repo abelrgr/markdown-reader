@@ -42,7 +42,7 @@ it carries the morning rush; the [[Cafe Opening Plan]] budgets for one.
 The first small pour in a filter brew, usually about twice the weight of the coffee. Freshly roasted
 coffee is full of carbon dioxide, and when hot water hits it the bed swells and bubbles. Waiting thirty
 to forty-five seconds lets the gas escape so the following water can reach every particle. A coffee
-that does not bloom at all is probably stale. See [[Brewing Methods#Pour-over]].
+that does not bloom at all is probably stale. See [[Brewing Methods#Pour-over]]. ^bloom
 
 ### Body
 

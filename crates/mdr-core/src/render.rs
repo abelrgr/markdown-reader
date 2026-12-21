@@ -36,6 +36,11 @@ pub struct RenderOptions {
     pub local_url_prefix: String,
     /// Documents `[[wikilinks]]` can name. Without it they all show as missing.
     pub wiki: Option<Arc<WikiIndex>>,
+    /// The document being rendered, and the documents that embed it (to stop `![[…]]` cycles).
+    pub doc_path: Option<PathBuf>,
+    pub embedded_in: Vec<PathBuf>,
+    /// Show `![[…]]` as plain links instead of the embedded note.
+    pub embeds_as_links: bool,
 }
 
 impl Default for RenderOptions {
@@ -46,6 +51,9 @@ impl Default for RenderOptions {
             lang: Lang::En,
             local_url_prefix: "mdr://localhost/local".into(),
             wiki: None,
+            doc_path: None,
+            embedded_in: Vec::new(),
+            embeds_as_links: false,
         }
     }
 }
@@ -100,6 +108,35 @@ pub struct Block {
     pub text: String,
     /// Id of the heading the block is under (a heading's own id for a heading).
     pub section: Option<String>,
+    /// A `^id` written at the end of the block, which links can name (`[[Note#^id]]`).
+    pub anchor: Option<String>,
+}
+
+impl Block {
+    /// What a link to this block uses after `#`: its own `^id`, else `^` and the start of its
+    /// fingerprint.
+    pub fn link_anchor(&self) -> String {
+        match &self.anchor {
+            Some(a) => format!("^{a}"),
+            None => format!("^{}", &self.hash[..6.min(self.hash.len())]),
+        }
+    }
+}
+
+/// The block a `^…` anchor names: by its own id, else by the start of its fingerprint.
+pub fn find_block(blocks: &[Block], anchor: &str) -> Option<usize> {
+    let a = anchor.strip_prefix('^').unwrap_or(anchor);
+    if a.is_empty() {
+        return None;
+    }
+    blocks
+        .iter()
+        .position(|b| b.anchor.as_deref() == Some(a))
+        .or_else(|| {
+            (a.len() >= 6 && a.chars().all(|c| c.is_ascii_hexdigit()))
+                .then(|| blocks.iter().position(|b| b.hash.starts_with(a)))
+                .flatten()
+        })
 }
 
 /// SHA-256 of a text, in hex.
@@ -131,6 +168,8 @@ pub struct Rendered {
     pub blocks: Vec<Block>,
     /// SHA-256 of the Markdown source.
     pub sha: String,
+    /// Documents shown inside this one with `![[…]]`, so it can be shown again when they change.
+    pub embeds: Vec<PathBuf>,
 }
 
 impl Rendered {
@@ -176,8 +215,20 @@ pub fn render(markdown: &str, opts: &RenderOptions) -> Rendered {
         ..Default::default()
     };
     let mut words = 0usize;
+    // `![[Note]]` alone in a paragraph shows the note; elsewhere it is a link.
+    if !opts.embeds_as_links {
+        embed_notes(root, opts, &mut out.embeds);
+    }
+    // `text ^id` at the end of a paragraph names the block for links.
+    let anchors = block_anchors(root);
     // Before the rewrites below, which turn math into HTML.
     let (mut blocks, heading_of) = collect_blocks(root);
+    for b in blocks.iter_mut() {
+        b.anchor = anchors
+            .iter()
+            .find(|(p, _)| p == &b.pos)
+            .map(|(_, a)| a.clone());
+    }
 
     for node in root.descendants() {
         let mut data = node.data_mut();
@@ -225,7 +276,23 @@ pub fn render(markdown: &str, opts: &RenderOptions) -> Rendered {
                 }
             }
             NodeValue::WikiLink(link) => {
-                link.url = wiki_href(&link.url, opts);
+                // Without a label, `[[Note#Heading]]` reads "Note › Heading".
+                let raw = link.url.clone();
+                if raw.contains('#')
+                    && let Some(child) = node.first_child()
+                    && child.next_sibling().is_none()
+                    && let NodeValue::Text(t) = &mut child.data_mut().value
+                    && t.as_ref() == raw.as_str()
+                {
+                    let (name, heading) = split_target(&raw);
+                    let label = match (name.is_empty(), heading) {
+                        (true, Some(h)) => h.to_string(),
+                        (false, Some(h)) => format!("{name} › {h}"),
+                        _ => name.to_string(),
+                    };
+                    *t = label.into();
+                }
+                link.url = wiki_href(&raw, opts);
             }
             NodeValue::Alert(alert) if alert.title.is_none() => {
                 alert.title = Some(alert_title(alert.alert_type, opts.lang).to_string());
@@ -282,6 +349,16 @@ pub fn render(markdown: &str, opts: &RenderOptions) -> Rendered {
     // Writing to a String cannot fail.
     let _ = format_html_with_plugins(root, &options, &mut raw, &plugins);
 
+    // Blocks with a `^id` get it as their element id.
+    for (pos, a) in &anchors {
+        let attr = format!("data-sourcepos=\"{pos}\"");
+        if let Some(i) = raw.find(&attr) {
+            raw.insert_str(
+                i + attr.len(),
+                &format!(" id=\"^{}\"", crate::escape_html(a)),
+            );
+        }
+    }
     // Links to notes that do not exist lose their address and say so.
     let raw = raw.replace(
         &format!("href=\"{MISSING}"),
@@ -293,6 +370,41 @@ pub fn render(markdown: &str, opts: &RenderOptions) -> Rendered {
     let blocked = Arc::new(AtomicUsize::new(0));
     out.html = sanitize(&raw, opts, blocked.clone());
     out.blocked_images = blocked.load(Ordering::Relaxed);
+    out
+}
+
+/// Removes `^id` from the end of paragraphs and returns, for each, the position of its block (the
+/// list item for a paragraph inside one) and the id.
+fn block_anchors<'a>(root: &'a AstNode<'a>) -> Vec<(String, String)> {
+    let re = regex::Regex::new(r"\s\^([A-Za-z0-9][A-Za-z0-9_-]*)\s*$").expect("valid regex");
+    let mut out = Vec::new();
+    for node in root.descendants() {
+        if !matches!(node.data().value, NodeValue::Paragraph) {
+            continue;
+        }
+        let Some(last) = node.last_child() else {
+            continue;
+        };
+        let id = {
+            let mut d = last.data_mut();
+            let NodeValue::Text(t) = &mut d.value else {
+                continue;
+            };
+            let Some(c) = re.captures(t.as_ref()) else {
+                continue;
+            };
+            let id = c[1].to_string();
+            let cut = c.get(0).map(|m| m.start()).unwrap_or(t.len());
+            let kept = t[..cut].to_string();
+            *t = kept.into();
+            id
+        };
+        let owner = match node.parent() {
+            Some(p) if matches!(p.data().value, NodeValue::Item(_) | NodeValue::TaskItem(_)) => p,
+            _ => node,
+        };
+        out.push((owner.data().sourcepos.to_string(), id));
+    }
     out
 }
 
@@ -319,8 +431,16 @@ fn wiki_href(target: &str, opts: &RenderOptions) -> String {
 /// A short part of a document for a link preview: the section under the heading `anchor`, or else
 /// the start of the document.
 pub fn excerpt(markdown: &str, anchor: Option<&str>) -> String {
-    const MAX_CHARS: usize = 900;
-    const MAX_LINES: usize = 40;
+    part(markdown, anchor, Some((900, 40)))
+}
+
+/// The section under the heading `anchor` (to the next heading of the same or a higher level), or
+/// else the whole document without its front matter.
+pub fn section(markdown: &str, anchor: Option<&str>) -> String {
+    part(markdown, anchor, None)
+}
+
+fn part(markdown: &str, anchor: Option<&str>, limit: Option<(usize, usize)>) -> String {
     let r = render(markdown, &RenderOptions::default());
     let line = |pos: &str, end: bool| -> usize {
         let part = if end {
@@ -351,11 +471,13 @@ pub fn excerpt(markdown: &str, anchor: Option<&str>) -> String {
         _ => {
             let mut chars = 0;
             let mut end = lines.len();
-            for b in &r.blocks {
-                chars += b.text.len();
-                if chars > MAX_CHARS {
-                    end = line(&b.pos, true);
-                    break;
+            if let Some((max_chars, _)) = limit {
+                for b in &r.blocks {
+                    chars += b.text.len();
+                    if chars > max_chars {
+                        end = line(&b.pos, true);
+                        break;
+                    }
                 }
             }
             (
@@ -364,11 +486,153 @@ pub fn excerpt(markdown: &str, anchor: Option<&str>) -> String {
             )
         }
     };
-    end = end.min(start + MAX_LINES - 1).min(lines.len());
+    if let Some((_, max_lines)) = limit {
+        end = end.min(start + max_lines - 1);
+    }
+    end = end.min(lines.len());
     if start == 0 || start > end {
         return String::new();
     }
     lines[start - 1..end].join("\n")
+}
+
+/// How deep `![[…]]` may nest.
+const MAX_EMBED_DEPTH: usize = 3;
+
+const IMAGE_EXTENSIONS: &[&str] = &["png", "jpg", "jpeg", "gif", "svg", "webp", "avif", "bmp"];
+
+/// Replaces each paragraph that holds only `![[…]]` with the note (or section, or image) it names.
+fn embed_notes<'a>(root: &'a AstNode<'a>, opts: &RenderOptions, embeds: &mut Vec<PathBuf>) {
+    let found: Vec<(&AstNode, String)> = root
+        .descendants()
+        .filter_map(|n| match &n.data().value {
+            NodeValue::WikiLink(w) if w.embed => Some((n, w.url.clone())),
+            _ => None,
+        })
+        .collect();
+    for (node, target) in found {
+        let Some(par) = node.parent() else { continue };
+        let alone = matches!(par.data().value, NodeValue::Paragraph)
+            && par.children().all(|c| {
+                std::ptr::eq(c, node)
+                    || matches!(&c.data().value, NodeValue::Text(t) if t.trim().is_empty())
+                    || matches!(c.data().value, NodeValue::SoftBreak | NodeValue::LineBreak)
+            });
+        if !alone {
+            continue;
+        }
+        let html = embed_html(&target, opts, embeds);
+        let kids: Vec<_> = par.children().collect();
+        for k in kids {
+            k.detach();
+        }
+        par.data_mut().value = NodeValue::HtmlBlock(NodeHtmlBlock::new(html));
+    }
+}
+
+/// The front matter `title`, else the first level-1 heading, read cheaply from the source.
+pub fn doc_title(markdown: &str) -> Option<String> {
+    let mut lines = markdown.lines();
+    if markdown.starts_with("---") {
+        lines.next();
+        for l in lines.by_ref() {
+            if l.trim_end() == "---" {
+                break;
+            }
+            if let Some(t) = l.strip_prefix("title:") {
+                let t = t.trim().trim_matches(['"', '\'']).trim();
+                if !t.is_empty() {
+                    return Some(t.to_string());
+                }
+            }
+        }
+    }
+    lines
+        .find_map(|l| l.strip_prefix("# "))
+        .map(|t| t.trim().to_string())
+        .filter(|t| !t.is_empty())
+}
+
+fn embed_html(target: &str, opts: &RenderOptions, embeds: &mut Vec<PathBuf>) -> String {
+    let lang = opts.lang;
+    let (name, heading) = split_target(target);
+    let esc = crate::escape_html;
+    let ext = Path::new(name)
+        .extension()
+        .and_then(|e| e.to_str())
+        .map(str::to_ascii_lowercase)
+        .unwrap_or_default();
+    if IMAGE_EXTENSIONS.contains(&ext.as_str()) {
+        let src = percent_encoding::utf8_percent_encode(name, crate::localurl::PATH_SEGMENT);
+        return format!(
+            "<p class=\"embed-image\"><img src=\"{src}\" alt=\"{}\"></p>\n",
+            esc(name)
+        );
+    }
+    let dir = opts.base_dir.as_deref();
+    let path = opts
+        .wiki
+        .as_ref()
+        .and_then(|w| w.resolve(name, dir))
+        .map(Path::to_path_buf);
+    let Some(path) = path else {
+        let text = T::EmbedMissing.get(lang).replace("{name}", name);
+        return format!(
+            "<div class=\"embed-note embed-missing\">{}</div>\n",
+            esc(&text)
+        );
+    };
+    let is_self = opts.doc_path.as_deref() == Some(path.as_path());
+    if is_self || opts.embedded_in.contains(&path) || opts.embedded_in.len() >= MAX_EMBED_DEPTH {
+        return format!(
+            "<div class=\"embed-note embed-loop\">{}</div>\n",
+            esc(T::EmbedLoop.get(lang))
+        );
+    }
+    let Ok(doc) = crate::document::load(&path) else {
+        let text = T::EmbedMissing.get(lang).replace("{name}", name);
+        return format!(
+            "<div class=\"embed-note embed-missing\">{}</div>\n",
+            esc(&text)
+        );
+    };
+    let anchor = heading.map(|h| Anchorizer::new().anchorize(h));
+    let text = section(&doc.text, anchor.as_deref());
+    let mut inner_opts = opts.clone();
+    inner_opts.base_dir = path.parent().map(Path::to_path_buf);
+    inner_opts.embedded_in.extend(opts.doc_path.clone());
+    inner_opts.doc_path = Some(path.clone());
+    let inner = render(&text, &inner_opts);
+    embeds.push(path.clone());
+    embeds.extend(inner.embeds.iter().cloned());
+    // Positions and ids inside belong to the other document.
+    let attrs = regex::Regex::new(r#" (?:data-sourcepos|id)="[^"]*""#).expect("valid regex");
+    let body = attrs.replace_all(&inner.html, "");
+    let title = format!(
+        "{}{}",
+        doc_title(&doc.text).unwrap_or_else(|| {
+            crate::document::file_name(&path)
+                .rsplit_once('.')
+                .map(|(s, _)| s.to_string())
+                .unwrap_or_default()
+        }),
+        heading.map(|h| format!(" › {h}")).unwrap_or_default()
+    );
+    let href = match dir {
+        Some(d) => format!(
+            "{}{}",
+            relative_href(d, &path),
+            anchor.map(|a| format!("#{a}")).unwrap_or_default()
+        ),
+        None => String::new(),
+    };
+    format!(
+        "<figure class=\"embed\"><figcaption class=\"embed-head\"><a class=\"embed-title\" href=\"{href}\" data-wikilink=\"true\">{title}</a><button type=\"button\" class=\"embed-more\">{more}</button><button type=\"button\" class=\"embed-toggle\" aria-label=\"{fold}\" title=\"{fold}\"></button></figcaption><div class=\"embed-body\">{body}</div></figure>\n",
+        href = esc(&href),
+        title = esc(&title),
+        more = esc(T::EmbedShowAll.get(lang)),
+        fold = esc(T::EmbedFold.get(lang)),
+    )
 }
 
 /// The blocks notes can be attached to, and for each the index (in the table of contents) of the
@@ -453,6 +717,7 @@ fn collect_blocks<'a>(root: &'a AstNode<'a>) -> (Vec<Block>, Vec<Option<usize>>)
             hash,
             text,
             section: None,
+            anchor: None,
         });
         heading_of.push(headings.checked_sub(1));
     }
@@ -1080,5 +1345,68 @@ mod tests {
         assert_eq!(out.words, 450);
         assert_eq!(out.reading_minutes(), 3);
         assert_eq!(r("").reading_minutes(), 1);
+    }
+}
+
+#[cfg(test)]
+mod embed_tests {
+    use super::*;
+
+    #[test]
+    fn embeds_sections_and_stops_cycles() {
+        let d = tempfile::tempdir().unwrap();
+        let host = d.path().join("guide.md");
+        let glossary = d.path().join("glossary.md");
+        std::fs::write(
+            &glossary,
+            "# Glossary\n\n## Bloom\n\nGas leaving fresh coffee.\n\n## Crema\n\nFoam.\n",
+        )
+        .unwrap();
+        let text = "Intro.\n\n![[Glossary#Bloom]]\n\n![[Missing]]\n\n![[Guide]]\n\nInline ![[Glossary]] link.\n";
+        std::fs::write(&host, text).unwrap();
+        let opts = RenderOptions {
+            base_dir: Some(d.path().to_path_buf()),
+            doc_path: Some(host.clone()),
+            wiki: Some(Arc::new(WikiIndex::new(&[host.clone(), glossary.clone()]))),
+            ..Default::default()
+        };
+        let out = render(text, &opts);
+        assert!(out.html.contains("class=\"embed\""), "{}", out.html);
+        assert!(out.html.contains("Gas leaving fresh coffee."));
+        assert!(!out.html.contains("Foam."), "only the section is embedded");
+        assert!(out.html.contains("embed-missing"));
+        assert!(out.html.contains("embed-loop"));
+        assert_eq!(out.embeds, vec![glossary]);
+        // Blocks of the embedded note are not blocks of this one.
+        assert!(out.blocks.iter().all(|b| !b.text.contains("Gas leaving")));
+        let links = render(
+            text,
+            &RenderOptions {
+                embeds_as_links: true,
+                ..opts
+            },
+        );
+        assert!(!links.html.contains("class=\"embed\""));
+    }
+}
+
+#[cfg(test)]
+mod anchor_tests {
+    use super::*;
+
+    #[test]
+    fn block_anchors_name_blocks() {
+        let out = render(
+            "First line. ^intro\n\n- an item ^step-1\n\nPlain.\n",
+            &Default::default(),
+        );
+        assert_eq!(out.blocks[0].anchor.as_deref(), Some("intro"));
+        assert_eq!(out.blocks[0].text, "First line.");
+        assert!(out.html.contains("id=\"^intro\""), "{}", out.html);
+        assert!(!out.html.contains("^intro<"), "the marker is not shown");
+        assert_eq!(find_block(&out.blocks, "^step-1"), Some(1));
+        let plain = &out.blocks[2];
+        assert_eq!(find_block(&out.blocks, &plain.link_anchor()), Some(2));
+        assert_eq!(find_block(&out.blocks, "^zzz"), None);
     }
 }

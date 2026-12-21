@@ -43,6 +43,11 @@ pub enum Cmd {
     ReadAloud,
     Present,
     History,
+    Graph,
+    HighlightSelection,
+    Review,
+    Epub,
+    Tasks,
     SearchNotes,
     Quit,
 }
@@ -81,6 +86,10 @@ const SHORTCUTS: &[(&str, Cmd)] = &[
     ("mod+shift+s", Cmd::ReadAloud),
     ("mod+shift+enter", Cmd::Present),
     ("mod+shift+h", Cmd::History),
+    ("mod+shift+m", Cmd::Graph),
+    ("mod+shift+u", Cmd::HighlightSelection),
+    ("mod+shift+r", Cmd::Review),
+    ("mod+shift+t", Cmd::Tasks),
     ("mod+q", Cmd::Quit),
 ];
 
@@ -134,6 +143,12 @@ pub fn palette_commands(app: &AppState) -> Vec<(T, Cmd, T, Option<T>)> {
     if app.folder.peek().is_some() {
         v.push((T::GroupFile, Cmd::SearchFolder, T::SearchInFolder, None));
         v.push((T::GroupFile, Cmd::CloseFolder, T::CloseFolder, None));
+        v.push((T::GroupFile, Cmd::Graph, T::CmdGraph, None));
+        v.push((T::GroupFile, Cmd::Tasks, T::CmdTasks, None));
+    }
+    {
+        v.push((T::GroupFile, Cmd::Review, T::CmdReview, None));
+        v.push((T::GroupFile, Cmd::Epub, T::CmdEpub, None));
     }
     if app.active.peek().is_some() {
         v.extend([
@@ -244,6 +259,32 @@ pub fn run(mut app: AppState, cmd: Cmd) {
         Cmd::ToggleNotes if has_doc => app.toggle_notes(),
         Cmd::ReadAloud if has_doc => app.toggle_read_aloud(),
         Cmd::History if has_doc => app.toggle_history(),
+        Cmd::Epub => app.overlay.set(Overlay::Epub),
+        Cmd::Review => {
+            let on = *app.main_view.peek() == crate::state::MainView::Review;
+            app.show_main(if on {
+                crate::state::MainView::Doc
+            } else {
+                crate::state::MainView::Review
+            });
+        }
+        Cmd::HighlightSelection if has_doc => app.send(BridgeCmd::HighlightHere),
+        Cmd::Tasks => {
+            let on = *app.main_view.peek() == crate::state::MainView::Tasks;
+            app.show_main(if on {
+                crate::state::MainView::Doc
+            } else {
+                crate::state::MainView::Tasks
+            });
+        }
+        Cmd::Graph => {
+            let on = *app.main_view.peek() == crate::state::MainView::Graph;
+            app.show_main(if on {
+                crate::state::MainView::Doc
+            } else {
+                crate::state::MainView::Graph
+            });
+        }
         Cmd::Present if has_doc => {
             if app.present.peek().is_some() {
                 app.stop_present();

@@ -141,7 +141,7 @@ fn TocPanel() -> Element {
                     let dots = note_dots.get(&entry.id).cloned().unwrap_or_default();
                     let changed = changed_sections.contains(&entry.id);
                     let read = record.as_ref().is_some_and(|r| r.section_read(&toc_all, &entry.id));
-                    let minutes = if show_minutes && entry.words > 0 { Some(entry.words.div_ceil(220)) } else { None };
+                    let minutes = if show_minutes && entry.words >= 220 { Some(entry.words.div_ceil(220)) } else { None };
                     let id = entry.id.clone();
                     rsx! {
                         button {
@@ -170,6 +170,7 @@ fn TocPanel() -> Element {
             if let Some(line) = sections_line {
                 div { class: "toc-progress", "{line}" }
             }
+            super::notes::HighlightsList {}
         }
     }
 }
@@ -317,6 +318,11 @@ fn FilesPanel() -> Element {
                     div { style: "width: {read as f64 / total.max(1) as f64 * 100.0:.1}%" }
                 }
                 span { "{progress_line}" }
+            }
+            div { class: "view-btns",
+                button { class: "btn sm", onclick: move |_| app.show_main(crate::state::MainView::Graph), Icon { name: "graph" } {app.t(T::GraphShort)} }
+                button { class: "btn sm", onclick: move |_| app.show_main(crate::state::MainView::Tasks), Icon { name: "check" } {app.t(T::TasksShort)} }
+                button { class: "btn sm", onclick: move |_| app.show_main(crate::state::MainView::Review), Icon { name: "cards" } {app.t(T::ReviewShort)} }
             }
             div { class: "chips", role: "group", "aria-label": app.t(T::FilterFiles),
                 for (f, n) in chips {
@@ -724,10 +730,19 @@ fn LinksPanel() -> Element {
             .into_owned()
     };
     let back_label = fill(app.t(T::LinkedFrom), &[("n", &back.len())]);
+    let graph_btn = rsx! {
+        button {
+            class: "btn graph-open",
+            onclick: move |_| app.show_main(crate::state::MainView::Graph),
+            Icon { name: "graph" }
+            {app.t(T::CmdGraph)}
+        }
+    };
     let out_label = fill(app.t(T::LinksTo), &[("n", &out.len())]);
 
     rsx! {
         div { class: "panel",
+            {graph_btn}
             div { class: "group-label", span { "{back_label}" } }
             if back.is_empty() {
                 div { class: "empty", {app.t(T::NoBacklinks)} }

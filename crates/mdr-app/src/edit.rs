@@ -20,33 +20,38 @@ impl AppState {
             return;
         };
         self.write_task(
-            tab.id,
+            Some(tab.id),
             tab.path.clone(),
-            loaded.rendered.sha.clone(),
+            Some(loaded.rendered.sha.clone()),
             line,
             checked,
             true,
         );
     }
 
-    fn write_task(
+    pub fn write_task(
         self,
-        id: u64,
+        id: Option<u64>,
         path: PathBuf,
-        sha: String,
+        sha: Option<String>,
         line: usize,
         checked: bool,
         undoable: bool,
     ) {
         let lang = self.lang();
         let live = self.settings.peek().live_reload;
-        crate::reading::own_edit(&path, &sha);
+        if let Some(sha) = &sha {
+            crate::reading::own_edit(&path, sha);
+        }
         spawn_forever(async move {
             let p = path.clone();
             let s = sha.clone();
-            let res = tokio::task::spawn_blocking(move || tasks::set(&p, &s, line, checked))
-                .await
-                .unwrap_or_else(|e| Err(TaskError::Io(e.to_string())));
+            let res = tokio::task::spawn_blocking(move || match s {
+                Some(s) => tasks::set(&p, &s, line, checked),
+                None => tasks::set_now(&p, line, checked),
+            })
+            .await
+            .unwrap_or_else(|e| Err(TaskError::Io(e.to_string())));
             let ok = res.is_ok();
             if !ok {
                 crate::reading::forget_own_edit(&path);
@@ -75,28 +80,23 @@ impl AppState {
             }
             // The watcher reloads it when live reload is on; otherwise, or after a refusal, the
             // page must show the file as it is.
-            if !live || !ok {
+            if let Some(id) = id
+                && (!live || !ok)
+            {
                 self.load(id, true);
             }
+            self.refresh_folder_tasks();
         });
     }
 
-    /// Undoes the last tick, if the document is still the one ticked.
+    /// Undoes the last tick.
     pub fn undo_task(self, path: PathBuf, line: usize, checked: bool) {
-        let tab = self.tabs.peek().iter().find(|t| t.path == path).cloned();
-        let Some(tab) = tab else {
-            return;
-        };
-        let Some(loaded) = tab.loaded.clone() else {
-            return;
-        };
-        self.write_task(
-            tab.id,
-            path,
-            loaded.rendered.sha.clone(),
-            line,
-            checked,
-            false,
-        );
+        let id = self
+            .tabs
+            .peek()
+            .iter()
+            .find(|t| t.path == path)
+            .map(|t| t.id);
+        self.write_task(id, path, None, line, checked, false);
     }
 }

@@ -36,6 +36,10 @@ pub enum BridgeCmd {
     ScrollToNote {
         id: u64,
     },
+    /// Show the block that starts on this line.
+    ScrollToLine {
+        line: usize,
+    },
     /// The colour scheme changed: redraw diagrams.
     Theme,
     ScrollTo {
@@ -74,6 +78,21 @@ pub enum BridgeCmd {
     Speak {
         index: i64,
     },
+    /// A side document is (or is no longer) shown; scroll it in step with the main one.
+    Side {
+        on: bool,
+        sync: bool,
+    },
+    /// The side document's HTML changed.
+    SideRendered {
+        mermaid: bool,
+    },
+    /// Draw these highlights.
+    Highlights {
+        items: Vec<crate::highlights::HlItem>,
+    },
+    /// Highlight the selected text.
+    HighlightHere,
     /// Put copies of the notes beside their blocks for printing, then say when ready.
     PrintNotes,
     /// Printing finished: remove the copies.
@@ -144,6 +163,12 @@ enum BridgeMsg {
         href: String,
         #[serde(default)]
         new_tab: bool,
+        /// Followed in the side document.
+        #[serde(default)]
+        side: bool,
+        /// Ctrl+Alt+click: open beside.
+        #[serde(default)]
+        beside: bool,
     },
     Scroll {
         top: f64,
@@ -193,6 +218,32 @@ enum BridgeMsg {
     /// The notes are in place for printing.
     #[serde(rename = "printReady")]
     PrintReady,
+    /// Highlight selected text.
+    Highlight {
+        pos: String,
+        exact: String,
+        #[serde(default)]
+        prefix: String,
+        color: String,
+    },
+    /// A highlight was clicked.
+    #[serde(rename = "hlClick")]
+    HlClick {
+        id: u64,
+        #[serde(default)]
+        x: f64,
+        #[serde(default)]
+        y: f64,
+    },
+    /// The link button beside a block was pressed.
+    #[serde(rename = "blockLink")]
+    BlockLink {
+        pos: String,
+        #[serde(default)]
+        x: f64,
+        #[serde(default)]
+        y: f64,
+    },
     /// A task list item was ticked or unticked.
     Task {
         pos: String,
@@ -255,7 +306,20 @@ fn handle(mut app: AppState, msg: BridgeMsg) {
             }
         }
         BridgeMsg::Image { src } => app.lightbox.set(Some(src)),
-        BridgeMsg::Link { href, new_tab } => follow_link(app, &href, new_tab),
+        BridgeMsg::Link {
+            href,
+            new_tab,
+            side,
+            beside,
+        } => {
+            if side {
+                app.follow_side_link(&href);
+            } else if beside {
+                open_link_beside(app, &href);
+            } else {
+                follow_link(app, &href, new_tab);
+            }
+        }
         BridgeMsg::Scroll {
             top,
             progress,
@@ -290,6 +354,18 @@ fn handle(mut app: AppState, msg: BridgeMsg) {
         }
         BridgeMsg::Pick { pos } => app.pick_block(pos),
         BridgeMsg::Task { pos, checked } => app.set_task(&pos, checked),
+        BridgeMsg::BlockLink { pos, x, y } => app.show_block_link(pos, x, y),
+        BridgeMsg::Highlight {
+            pos,
+            exact,
+            prefix,
+            color,
+        } => app.add_highlight(&pos, &exact, &prefix, &color),
+        BridgeMsg::HlClick { id, x, y } => {
+            app.hl_pop
+                .clone()
+                .set(Some(crate::highlights::HlPop { id, x, y }))
+        }
         BridgeMsg::Sentences { texts, start } => app.speech_sentences(texts, start),
         BridgeMsg::Slide {
             at,
@@ -316,7 +392,11 @@ fn handle(mut app: AppState, msg: BridgeMsg) {
 
 /// Escape closes the topmost thing that is open.
 fn escape(mut app: AppState) {
-    if app.present.peek().is_some_and(|p| p.overview) {
+    if app.hl_pop.peek().is_some() {
+        app.hl_pop.set(None);
+    } else if app.block_link.peek().is_some() {
+        app.block_link.set(None);
+    } else if app.present.peek().is_some_and(|p| p.overview) {
         app.send(BridgeCmd::Overview { on: false });
     } else if app.present.peek().is_some() {
         app.stop_present();
@@ -349,6 +429,11 @@ fn follow_link(app: AppState, href: &str, new_tab: bool) {
     let Some(current) = app.active_tab() else {
         return;
     };
+    if let Some(anchor) = href.strip_prefix('#') {
+        let anchor = mdr_core::localurl::decode_component(anchor);
+        app.go_to_anchor(&current, &anchor);
+        return;
+    }
     let base = current
         .path
         .parent()
@@ -366,7 +451,7 @@ fn follow_link(app: AppState, href: &str, new_tab: bool) {
     } else if mdr_core::document::is_markdown(&target) {
         if target == current.path {
             if let Some(a) = anchor {
-                app.send(BridgeCmd::ScrollTo { id: a });
+                app.go_to_anchor(&current, &a);
             }
         } else {
             app.open_at(
@@ -383,5 +468,23 @@ fn follow_link(app: AppState, href: &str, new_tab: bool) {
             mdr_core::i18n::fill(app.t(mdr_core::T::ErrNotFound), &[("name", &name)]),
             true,
         );
+    }
+}
+
+/// Ctrl+Alt+click on a link to a document: show it beside the active one.
+fn open_link_beside(app: AppState, href: &str) {
+    let Some(current) = app.active_tab() else {
+        return;
+    };
+    let Some(base) = current.path.parent() else {
+        return;
+    };
+    if let Some(target) = mdr_core::localurl::resolve_relative(base, href)
+        && mdr_core::document::is_markdown(&target)
+        && target.is_file()
+    {
+        app.open_beside(target);
+    } else {
+        follow_link(app, href, false);
     }
 }

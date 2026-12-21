@@ -35,9 +35,9 @@ quality control from [[Extraction Science]], and the house-roast experiments fro
   - [x] Queue time at 08:30 on a weekday
 - [x] Survey of 120 passers-by about morning habits
 - [x] Decide on the service model: counter order, table delivery
-- [ ] Final name and logo
+- [ ] Final name and logo #brand @marta due:2027-01-08
   - [x] Check trademark and domain availability
-  - [ ] Approve the designer's second round
+  - [ ] Approve the designer's second round @marta due:2026-12-23
 
 ## Phase 2 — Location and lease
 
@@ -48,9 +48,9 @@ quality control from [[Extraction Science]], and the house-roast experiments fro
   - [x] Saturday
 - [x] Negotiate rent-free fit-out period (two months agreed)
 - [x] Sign lease
-- [ ] Confirm the change-of-use permit
+- [ ] Confirm the change-of-use permit #permits due:2026-12-18
   - [x] Submit application
-  - [ ] Respond to the fire officer's questions about the rear exit
+  - [ ] Respond to the fire officer's questions about the rear exit #permits @luis 📅 2026-12-21
 
 ## Phase 3 — Design and fit-out
 
@@ -63,7 +63,7 @@ quality control from [[Extraction Science]], and the house-roast experiments fro
 - [ ] Acoustic panels on the ceiling
 - [ ] Furniture
   - [x] Order tables (eight two-tops, two four-tops)
-  - [ ] Order chairs — waiting for samples
+  - [ ] Order chairs — waiting for samples #furniture due:2026-12-27
   - [ ] Long bench along the window
 - [ ] Signage
 - [ ] Lighting: warm, dimmable, no bare bulbs at eye level

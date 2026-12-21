@@ -32,6 +32,22 @@ A fast, safe desktop reader for Markdown files and folders, written entirely in 
   that name in the folder; links to notes that do not exist are marked. Resting the pointer on a
   link to another document previews it, footnotes open in place, and the Links panel lists the
   notes that link here (backlinks) and the ones this note links to.
+- Embedded notes: `![[Note]]` or `![[Note#Section]]` alone on a line shows that note (or section)
+  inside the document, kept up to date; missing notes and loops are marked.
+- Links to a single block: `[[Note#^id]]` names the paragraph or item that ends with `^id`, or a
+  block's fingerprint. A link button beside each block copies such a link (wiki, Markdown or path).
+- A graph of the folder's notes drawn from their links, with the reading state of each, a local
+  view around the open document, tag filters and the notes that are linked but missing
+  (`Ctrl ⇧ M`).
+- Every task list item of the folder in one view, by file or by due date (`due:2026-12-24` or
+  `📅 2026-12-24`), with `#tags` and `@people`; ticking saves to the file (`Ctrl ⇧ T`).
+- Colour highlights on selected text (`Ctrl ⇧ U`), kept on this computer, listed under the table of
+  contents and exportable as a Markdown summary.
+- Flashcards with spaced repetition from `Question :: Answer` lines and headings tagged `#card`
+  (`Ctrl ⇧ R`); the schedule stays on this computer.
+- Two documents side by side, scrolling together heading by heading (Ctrl+Alt+click a link).
+- Export a document or the whole folder as an EPUB book, with images, links between chapters, a
+  generated cover and, optionally, your notes.
 - Task lists can be ticked from the reader (the tick is saved in the file, with undo); tables can
   be sorted by any column and long tables filtered, without changing the file.
 - Search across all sticky notes, and export a document's notes as a Markdown summary or print
@@ -70,6 +86,9 @@ The app sends nothing over the network.
 | Read aloud | `Ctrl ⇧ S` |
 | Present as slides | `Ctrl ⇧ Enter` |
 | File history (git) | `Ctrl ⇧ H` |
+| Graph of notes / tasks of the folder | `Ctrl ⇧ M` / `Ctrl ⇧ T` |
+| Highlight the selection | `Ctrl ⇧ U` |
+| Review cards | `Ctrl ⇧ R` |
 | Print or PDF / export HTML | `Ctrl P` / `Ctrl E` |
 | Settings / shortcuts | `Ctrl ,` / `F1` |
 
@@ -102,8 +121,9 @@ A Debian package (binary, desktop entry, icon and `.md` file association) can be
 
 - `crates/mdr-core` — everything that does not need a window: Markdown rendering and sanitizing,
   highlighting, documents and encodings, folder tree, search, settings and session, fuzzy matching,
-  HTML export, sticky notes, block diffs, reading records, wikilinks and backlinks, task ticking,
-  git history, speech voices, English and Spanish strings. Fully unit-tested.
+  HTML export, sticky notes, block diffs, reading records, wikilinks and backlinks, embeds and
+  block anchors, the notes graph, task lists, flashcards, EPUB, git history, speech voices, English
+  and Spanish strings. Fully unit-tested.
 - `crates/mdr-app` — the Dioxus desktop app: state, commands and shortcuts, file watching, the UI
   components and the asset handlers.
 - `assets/` — the stylesheet (`app.css`), the small DOM bridge (`bridge.js`), bundled fonts
@@ -115,7 +135,9 @@ A Debian package (binary, desktop entry, icon and `.md` file association) can be
   slide deck) for trying the reading features.
 - `packaging/` — desktop entry and the app icon in every size (`packaging/icons`).
 
-Settings, session, recent files, notes (`notes.json`) and reading records (`reads.json`) are stored
+Settings, session, recent files, notes (`notes.json`), highlights (`highlights.json`), reading
+records (`reads.json`), flashcard schedules (`review.json`) and copied block links
+(`block-links.json`) are stored
 as JSON in the user configuration folder (`~/.config/markdown-reader` on Linux).
 
 ## License

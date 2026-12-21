@@ -2,8 +2,10 @@
 
 pub mod diff;
 pub mod document;
+pub mod epub;
 pub mod export;
 pub mod fuzzy;
+pub mod graph;
 pub mod highlight;
 pub mod history;
 pub mod i18n;
@@ -12,6 +14,7 @@ pub mod localurl;
 pub mod notes;
 pub mod reads;
 pub mod render;
+pub mod review;
 pub mod search;
 pub mod settings;
 pub mod speech;

@@ -46,6 +46,11 @@ pub fn Viewer() -> Element {
             None
         };
         let scroll = app.views.peek().get(&id).map(|v| v.top).unwrap_or(0.0);
+        // Block anchors (`#^…`) are found here, not by the page.
+        let (anchor, block_anchor) = match anchor {
+            Some(a) if a.starts_with('^') => (None, Some(a)),
+            other => (other, None),
+        };
         app.send(BridgeCmd::Rendered {
             scroll,
             mermaid,
@@ -56,6 +61,15 @@ pub fn Viewer() -> Element {
             table_labels: crate::bridge::TableLabels::new(app.lang()),
         });
         app.send_changes();
+        app.send_highlights();
+        if let (Some(a), Some(tab)) = (block_anchor, app.active_tab()) {
+            app.go_to_anchor(&tab, &a);
+        }
+        if let Some(line) = *app.pending_line.peek() {
+            let mut pl = app.pending_line;
+            pl.set(None);
+            app.send(BridgeCmd::ScrollToLine { line });
+        }
         if let Some(note) = *app.note_scroll.peek() {
             let mut ns = app.note_scroll;
             ns.set(None);
@@ -91,6 +105,14 @@ pub fn Viewer() -> Element {
     let find_open = app.find.read().open;
     let aids_open = *app.aids_open.read();
     let speaking = app.speech.read().is_some();
+    let main_width = app
+        .side
+        .read()
+        .as_ref()
+        .map(|s| format!("flex: 0 0 {}%", s.ratio))
+        .unwrap_or_default();
+    let side_menu = *app.side_menu.read();
+    let has_side = app.side.read().is_some();
     let history_open = app
         .history
         .read()
@@ -173,6 +195,26 @@ pub fn Viewer() -> Element {
                     onclick: move |_| commands::run(app, Cmd::ExportHtml),
                     Icon { name: "download" }
                 }
+                div { class: "menu-wrap",
+                    button {
+                        class: if has_side { "ib on" } else { "ib" },
+                        title: app.t(T::OpenBeside),
+                        "aria-label": app.t(T::OpenBeside),
+                        "aria-expanded": "{side_menu}",
+                        onclick: move |_| {
+                            if app.side.peek().is_some() {
+                                app.close_side();
+                            } else {
+                                let mut m = app.side_menu;
+                                m.set(!side_menu);
+                            }
+                        },
+                        Icon { name: "columns" }
+                    }
+                    if side_menu {
+                        SideMenu {}
+                    }
+                }
                 button {
                     class: if history_open { "ib on" } else { "ib" },
                     title: app.t(T::CmdHistory),
@@ -221,7 +263,8 @@ pub fn Viewer() -> Element {
             if find_open {
                 FindBar { key: "{find_revision}" }
             }
-            div { class: "scroller", key: "{tab.id}",
+            div { class: "split",
+            div { class: "scroller", key: "{tab.id}", style: "{main_width}",
                 if let Some(err) = tab.error.clone() {
                     div { class: "doc-error",
                         h2 { "{name}" }
@@ -244,12 +287,16 @@ pub fn Viewer() -> Element {
                     }
                 }
             }
+            SidePane {}
+            }
             ChangeRail {}
             super::aids::ReadingRuler {}
             if aids_open {
                 super::aids::AidsPopover {}
             }
             LinkPreview {}
+            super::notes::BlockLinkPopover {}
+            super::notes::HighlightPopover {}
             super::speech::SpeechPlayer {}
             super::present::PresentControls {}
             if history_open {
@@ -299,6 +346,128 @@ fn with_meta(html: &str, front_matter: &[(String, String)]) -> String {
         }
         _ => format!("{card}{html}"),
     }
+}
+
+/// The menu of documents that can be shown beside the active one.
+#[component]
+fn SideMenu() -> Element {
+    let app = use_context::<AppState>();
+    let active = app.active_tab().map(|t| t.path);
+    let others: Vec<std::path::PathBuf> = app
+        .tabs
+        .read()
+        .iter()
+        .map(|t| t.path.clone())
+        .filter(|p| Some(p) != active.as_ref())
+        .collect();
+    let close = move || {
+        let mut m = app.side_menu;
+        m.set(false);
+    };
+    rsx! {
+        div { class: "aids-scrim", onclick: move |_| close() }
+        div { class: "side-menu", role: "menu",
+            div { class: "sm-title", {app.t(T::OpenBeside)} }
+            for p in others {
+                {
+                    let name = mdr_core::document::file_name(&p);
+                    let path = p.clone();
+                    rsx! {
+                        button { key: "{p.display()}", role: "menuitem", onclick: move |_| { close(); app.open_beside(path.clone()); }, Icon { name: "file" } "{name}" }
+                    }
+                }
+            }
+            button {
+                role: "menuitem",
+                onclick: move |_| {
+                    close();
+                    spawn(async move {
+                        if let Some(f) = rfd::AsyncFileDialog::new()
+                            .add_filter("Markdown", mdr_core::document::MARKDOWN_EXTENSIONS)
+                            .pick_file()
+                            .await
+                        {
+                            app.open_beside(f.path().to_path_buf());
+                        }
+                    });
+                },
+                Icon { name: "folder" }
+                {app.t(T::OtherFile)}
+            }
+            small { {app.t(T::BesideHint)} }
+        }
+    }
+}
+
+/// The second document.
+#[component]
+fn SidePane() -> Element {
+    let app = use_context::<AppState>();
+    // Tell the page when the side document changes, so it draws diagrams and scrolls in step.
+    let generation = use_memo(move || app.side.read().as_ref().map(|s| (s.generation, s.sync)));
+    use_effect(move || {
+        let g = generation();
+        app.send_side();
+        if let Some((generation, _)) = g
+            && generation > 0
+        {
+            let mermaid = app
+                .side
+                .peek()
+                .as_ref()
+                .and_then(|s| s.loaded.as_ref().map(|l| l.rendered.has_mermaid))
+                .unwrap_or(false);
+            app.send(BridgeCmd::SideRendered { mermaid });
+        }
+    });
+    let Some(side) = app.side.read().clone() else {
+        return rsx! {};
+    };
+    let name = mdr_core::document::file_name(&side.path);
+    let ratios = [50u8, 60, 40];
+    rsx! {
+        div { class: "side-divider", role: "separator", "aria-valuenow": "{side.ratio}" }
+        section { class: "side-pane",
+            div { class: "side-head",
+                Icon { name: "file" }
+                b { title: "{side.path.display()}", "{name}" }
+                div { class: "spacer" }
+                label { class: "check", title: app.t(T::SyncScrollHelp),
+                    input {
+                        r#type: "checkbox",
+                        checked: side.sync,
+                        onchange: move |e| app.set_side(|s| s.sync = e.checked()),
+                    }
+                    {app.t(T::SyncScroll)}
+                }
+                div { class: "ratios",
+                    for r in ratios {
+                        button {
+                            key: "{r}",
+                            class: if side.ratio == r { "on" } else { "" },
+                            onclick: move |_| app.set_side(|s| s.ratio = r),
+                            "{r}/{100 - r}"
+                        }
+                    }
+                }
+                button { class: "ib sm", title: app.t(T::SwapSides), "aria-label": app.t(T::SwapSides), onclick: move |_| app.swap_side(), Icon { name: "swap" } }
+                button { class: "ib sm", title: app.t(T::CloseSide), "aria-label": app.t(T::CloseSide), onclick: move |_| app.close_side(), Icon { name: "x" } }
+            }
+            div { class: "side-scroller",
+                if let Some(err) = side.error.clone() {
+                    div { class: "doc-error", p { "{err}" } }
+                } else if let Some(l) = side.loaded.as_ref() {
+                    article { class: "markdown-body", dangerous_inner_html: "{l.rendered.html}" }
+                }
+            }
+        }
+    }
+}
+
+/// HTML that `mdr_core::render` produced (and sanitized), shown elsewhere than the document.
+#[component]
+pub fn SanitizedHtml(html: String) -> Element {
+    rsx! { div { class: "sanitized", dangerous_inner_html: "{html}" } }
 }
 
 /// The linked document's start (or section), while the pointer rests on a link to it.

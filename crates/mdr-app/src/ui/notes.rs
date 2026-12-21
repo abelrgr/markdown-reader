@@ -376,14 +376,33 @@ pub fn NoteAddControls() -> Element {
     let shortcut = crate::commands::key_label(crate::commands::Cmd::NewNote).unwrap_or_default();
     rsx! {
         div { class: "note-pins", "aria-hidden": "true" }
-        button {
-            class: "block-add",
-            hidden: true,
-            title: app.t(T::AddNoteToBlock),
-            "aria-label": app.t(T::AddNoteToBlock),
-            Icon { name: "plus" }
+        div { class: "block-add", hidden: true,
+            button {
+                class: "ba-link",
+                title: app.t(T::CopyBlockLink),
+                "aria-label": app.t(T::CopyBlockLink),
+                Icon { name: "link" }
+            }
+            button {
+                class: "ba-note",
+                title: app.t(T::AddNoteToBlock),
+                "aria-label": app.t(T::AddNoteToBlock),
+                Icon { name: "plus" }
+            }
         }
         div { class: "sel-bar", hidden: true, role: "toolbar",
+            span { class: "sb-hl", {app.t(T::Highlight)} }
+            for c in mdr_core::notes::NoteColor::ALL {
+                button {
+                    key: "{c.name()}",
+                    class: "sb-sw note-{c.name()}",
+                    "data-act": "hl",
+                    "data-color": "{c.name()}",
+                    title: app.t(color_label(c)),
+                    "aria-label": app.t(color_label(c)),
+                }
+            }
+            i { class: "sb-sep" }
             button { "data-act": "note", Icon { name: "note" } {app.t(T::AddNote)} }
             button { "data-act": "copy", {app.t(T::Copy)} }
             kbd { "{shortcut}" }
@@ -470,6 +489,199 @@ pub fn ExportNotesDialog() -> Element {
                         }
                     },
                     {app.t(T::ExportAction)}
+                }
+            }
+        }
+    }
+}
+
+/// "Copy a link to this block": the formats and the text to copy.
+#[component]
+pub fn BlockLinkPopover() -> Element {
+    let mut app = use_context::<AppState>();
+    let mut format = use_signal(|| crate::links::LinkFormat::Wiki);
+    let Some(pop) = app.block_link.read().clone() else {
+        return rsx! {};
+    };
+    let Some((text, anchor, own)) = app.block_link_text(&pop.pos, format()) else {
+        return rsx! {};
+    };
+    let formats = [
+        (crate::links::LinkFormat::Wiki, T::LinkWiki),
+        (crate::links::LinkFormat::Markdown, T::LinkMarkdown),
+        (crate::links::LinkFormat::Path, T::LinkPath),
+    ];
+    let style = format!(
+        "left: min({:.0}px, calc(100vw - 440px)); top: {:.0}px",
+        pop.x - 300.0,
+        pop.y + 8.0
+    );
+    let pos = pop.pos.clone();
+    rsx! {
+        div { class: "aids-scrim", onclick: move |_| app.block_link.set(None) }
+        div { class: "block-link-pop", style, role: "dialog", "aria-label": app.t(T::CopyBlockLink),
+            b { {app.t(T::CopyBlockLink)} }
+            div { class: "bl-formats", role: "radiogroup",
+                for (f, label) in formats {
+                    button {
+                        key: "{label:?}",
+                        role: "radio",
+                        class: if format() == f { "on" } else { "" },
+                        "aria-checked": "{format() == f}",
+                        onclick: move |_| format.set(f),
+                        {app.t(label)}
+                    }
+                }
+            }
+            div { class: "bl-row",
+                code { class: "bl-text", title: "{text}", "{text}" }
+                button { class: "btn primary", onclick: move |_| app.copy_block_link(&pos, format()), {app.t(T::Copy)} }
+            }
+            small { class: "bl-note",
+                code { "{anchor}" }
+                " · "
+                if own { {app.t(T::AnchorOwn)} } else { {app.t(T::AnchorPrint)} }
+            }
+        }
+    }
+}
+
+/// What can be done with a highlight that was clicked.
+#[component]
+pub fn HighlightPopover() -> Element {
+    let mut app = use_context::<AppState>();
+    let Some(pop) = app.hl_pop.read().clone() else {
+        return rsx! {};
+    };
+    let Some(tab) = app.active_tab() else {
+        return rsx! {};
+    };
+    let current = app
+        .highlights
+        .read()
+        .of(&tab.path)
+        .iter()
+        .find(|n| n.id == pop.id)
+        .map(|n| n.color);
+    let Some(current) = current else {
+        return rsx! {};
+    };
+    let id = pop.id;
+    let path = tab.path.clone();
+    let style = format!(
+        "left: min({:.0}px, calc(100vw - 260px)); top: {:.0}px",
+        pop.x - 20.0,
+        pop.y + 12.0
+    );
+    rsx! {
+        div { class: "aids-scrim", onclick: move |_| app.hl_pop.set(None) }
+        div { class: "hl-pop", style, role: "dialog", "aria-label": app.t(T::Highlight),
+            div { class: "hl-colors",
+                span { {app.t(T::Colour)} }
+                for c in NoteColor::ALL {
+                    button {
+                        key: "{c.name()}",
+                        class: if c == current { "sb-sw on note-{c.name()}" } else { "sb-sw note-{c.name()}" },
+                        "aria-pressed": "{c == current}",
+                        title: app.t(color_label(c)),
+                        "aria-label": app.t(color_label(c)),
+                        onclick: move |_| app.set_highlight_color(id, c),
+                    }
+                }
+            }
+            button { class: "pb", onclick: move |_| app.highlight_to_note(id), Icon { name: "note" } {app.t(T::HighlightToNote)} }
+            button { class: "pb", onclick: move |_| app.copy_highlight(id), Icon { name: "copy" } {app.t(T::CopyQuote)} }
+            button { class: "pb danger", onclick: move |_| app.remove_highlight(&path, id), Icon { name: "trash" } {app.t(T::RemoveHighlight)} }
+        }
+    }
+}
+
+/// The active document's highlights, under the table of contents.
+#[component]
+pub fn HighlightsList() -> Element {
+    let app = use_context::<AppState>();
+    let Some(tab) = app.active_tab() else {
+        return rsx! {};
+    };
+    let all = app.placed_highlights(&tab);
+    if all.is_empty() {
+        return rsx! {};
+    }
+    let filter = *app.hl_filter.read();
+    let toc = tab
+        .loaded
+        .as_ref()
+        .map(|l| l.rendered.toc.clone())
+        .unwrap_or_default();
+    let counts: Vec<(NoteColor, usize)> = NoteColor::ALL
+        .iter()
+        .map(|c| (*c, all.iter().filter(|h| h.note.color == *c).count()))
+        .filter(|(_, n)| *n > 0)
+        .collect();
+    let shown: Vec<_> = all
+        .iter()
+        .filter(|h| filter.is_none_or(|c| c == h.note.color))
+        .cloned()
+        .collect();
+    let path = tab.path.clone();
+    rsx! {
+        div { class: "group-label spaced",
+            span { "{app.t(T::Highlights)} · {all.len()}" }
+            button {
+                class: "ib sm",
+                title: app.t(T::ExportSummary),
+                "aria-label": app.t(T::ExportSummary),
+                onclick: move |_| app.export_highlights(*app.hl_filter.peek()),
+                Icon { name: "download" }
+            }
+        }
+        div { class: "chips",
+            for (c, n) in counts {
+                button {
+                    key: "{c.name()}",
+                    class: if filter == Some(c) { "chip on" } else { "chip" },
+                    onclick: move |_| {
+                        let mut f = app.hl_filter;
+                        f.set(if filter == Some(c) { None } else { Some(c) });
+                    },
+                    i { class: "sw note-{c.name()}" }
+                    "{n}"
+                }
+            }
+        }
+        for h in shown {
+            {
+                let section = h
+                    .section
+                    .as_ref()
+                    .and_then(|id| toc.iter().find(|e| &e.id == id))
+                    .map(|e| e.text.clone())
+                    .unwrap_or_default();
+                let quote = h.note.quote.as_ref().map(|q| q.exact.clone()).unwrap_or_default();
+                let pos = h.pos.clone();
+                let id = h.note.id;
+                let p = path.clone();
+                rsx! {
+                    div { key: "{id}", class: "hl-item note-{h.note.color.name()}",
+                        button {
+                            class: "hl-quote",
+                            disabled: pos.is_none(),
+                            onclick: move |_| {
+                                if let Some(pos) = pos.clone() {
+                                    app.send(BridgeCmd::ScrollToBlock { pos });
+                                }
+                            },
+                            if !section.is_empty() { small { "{section}" } }
+                            span { "{quote}" }
+                        }
+                        button {
+                            class: "ib sm",
+                            title: app.t(T::RemoveHighlight),
+                            "aria-label": app.t(T::RemoveHighlight),
+                            onclick: move |_| app.remove_highlight(&p, id),
+                            Icon { name: "x" }
+                        }
+                    }
                 }
             }
         }

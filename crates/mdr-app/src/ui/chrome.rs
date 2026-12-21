@@ -197,9 +197,15 @@ pub fn Toasts() -> Element {
                                     crate::state::ToastAction::UndoTask { path, line, checked } => {
                                         app.undo_task(path, line, checked)
                                     }
+                                    crate::state::ToastAction::Reveal { path } => {
+                                        let _ = opener::reveal(&path);
+                                    }
                                 }
                             },
-                            {app.t(T::Undo)}
+                            match t.action {
+                                Some(crate::state::ToastAction::Reveal { .. }) => app.t(T::ShowInFolder),
+                                _ => app.t(T::Undo),
+                            }
                         }
                     }
                 }

@@ -92,6 +92,20 @@ pub enum Overlay {
     Palette(PaletteMode),
     Settings(Section),
     ExportNotes,
+    Epub,
+}
+
+/// Flashcards by document.
+pub type Decks = Vec<(PathBuf, Vec<mdr_core::review::Card>)>;
+
+/// What the main area shows.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum MainView {
+    #[default]
+    Doc,
+    Graph,
+    Tasks,
+    Review,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -136,6 +150,8 @@ pub enum ToastAction {
         line: usize,
         checked: bool,
     },
+    /// Show a file in the file manager.
+    Reveal { path: PathBuf },
 }
 
 #[derive(Clone, Copy)]
@@ -194,6 +210,27 @@ pub struct AppState {
     pub present: Signal<Option<crate::ui::present::Present>>,
     /// The git history panel, when open.
     pub history: Signal<Option<crate::history::HistoryView>>,
+    /// The "copy link to this block" popover, when open.
+    pub block_link: Signal<Option<crate::links::BlockLinkPop>>,
+    pub block_links: Signal<mdr_core::links::BlockLinks>,
+    /// The main area: the document, or a view of the folder.
+    pub main_view: Signal<MainView>,
+    /// Task list items of the open folder.
+    pub folder_tasks: Signal<Option<Rc<mdr_core::tasks::FolderTasks>>>,
+    /// A line to show once its document is on screen.
+    pub pending_line: Signal<Option<usize>>,
+    /// Colour highlights (stored like notes, without text).
+    pub highlights: Signal<Notes>,
+    pub hl_pop: Signal<Option<crate::highlights::HlPop>>,
+    /// The colour the highlights list shows, if only one.
+    pub hl_filter: Signal<Option<mdr_core::notes::NoteColor>>,
+    /// Flashcard schedules, and the cards of the open folder (or document).
+    pub review: Signal<mdr_core::review::Review>,
+    pub cards: Signal<Option<Rc<Decks>>>,
+    /// A second document shown beside the active one.
+    pub side: Signal<Option<crate::side::SideView>>,
+    /// The "open beside" menu.
+    pub side_menu: Signal<bool>,
 }
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
@@ -290,6 +327,27 @@ impl AppState {
             speech: Signal::new_in_scope(None, ScopeId::ROOT),
             present: Signal::new_in_scope(None, ScopeId::ROOT),
             history: Signal::new_in_scope(None, ScopeId::ROOT),
+            block_link: Signal::new_in_scope(None, ScopeId::ROOT),
+            main_view: Signal::new_in_scope(MainView::Doc, ScopeId::ROOT),
+            folder_tasks: Signal::new_in_scope(None, ScopeId::ROOT),
+            pending_line: Signal::new_in_scope(None, ScopeId::ROOT),
+            highlights: Signal::new_in_scope(
+                store().map(Store::load_highlights).unwrap_or_default(),
+                ScopeId::ROOT,
+            ),
+            hl_pop: Signal::new_in_scope(None, ScopeId::ROOT),
+            hl_filter: Signal::new_in_scope(None, ScopeId::ROOT),
+            review: Signal::new_in_scope(
+                store().map(Store::load_review).unwrap_or_default(),
+                ScopeId::ROOT,
+            ),
+            cards: Signal::new_in_scope(None, ScopeId::ROOT),
+            side: Signal::new_in_scope(None, ScopeId::ROOT),
+            side_menu: Signal::new_in_scope(false, ScopeId::ROOT),
+            block_links: Signal::new_in_scope(
+                store().map(Store::load_block_links).unwrap_or_default(),
+                ScopeId::ROOT,
+            ),
         }
     }
 
@@ -428,6 +486,7 @@ impl AppState {
             );
         }
         self.active.set(Some(id));
+        self.show_main(MainView::Doc);
         self.recents.write().touch(&path, RecentKind::File);
         self.save_recents();
         self.load(id, false);
@@ -471,6 +530,9 @@ impl AppState {
             },
             local_url_prefix: crate::assets::LOCAL_PREFIX.to_string(),
             wiki: None,
+            doc_path: Some(path.to_path_buf()),
+            embedded_in: Vec::new(),
+            embeds_as_links: s.embeds_as_links,
         }
     }
 
@@ -535,6 +597,7 @@ impl AppState {
             drop(tabs);
             if let Some(loaded) = fresh {
                 self.reconcile_notes(&doc_path, &loaded);
+                self.reconcile_highlights(&doc_path, &loaded);
                 let stamp = mdr_core::reads::stamp(&doc_path);
                 self.after_render(&doc_path, &loaded, stamp);
             }
@@ -553,6 +616,61 @@ impl AppState {
         let active = *self.active.peek();
         if let Some(id) = active {
             self.load(id, true);
+        }
+    }
+
+    /// Reads the task list items of the open folder's files, in the background.
+    pub fn refresh_folder_tasks(mut self) {
+        let Some(files) = self.folder.peek().as_ref().map(|f| f.tree.files.clone()) else {
+            return;
+        };
+        spawn_forever(async move {
+            if let Ok(t) =
+                tokio::task::spawn_blocking(move || mdr_core::tasks::FolderTasks::build(&files))
+                    .await
+            {
+                self.folder_tasks.set(Some(Rc::new(t)));
+            }
+        });
+    }
+
+    /// Finds the flashcards of the open folder, or else of the open documents.
+    pub fn refresh_cards(mut self) {
+        let files: Vec<PathBuf> = match self.folder.peek().as_ref() {
+            Some(f) => f.tree.files.clone(),
+            None => self.tabs.peek().iter().map(|t| t.path.clone()).collect(),
+        };
+        spawn_forever(async move {
+            if let Ok(c) =
+                tokio::task::spawn_blocking(move || mdr_core::review::folder_cards(&files)).await
+            {
+                self.cards.set(Some(Rc::new(c)));
+            }
+        });
+    }
+
+    /// Opens a document and shows the block on `line`.
+    pub fn open_at_line(mut self, path: PathBuf, line: usize) {
+        let loaded = self
+            .tabs
+            .peek()
+            .iter()
+            .any(|t| t.path == path && t.loaded.is_some());
+        self.open(path, None);
+        if loaded {
+            self.send(BridgeCmd::ScrollToLine { line });
+        } else {
+            self.pending_line.set(Some(line));
+        }
+    }
+
+    /// Shows a view of the folder (or the document again) in the main area.
+    pub fn show_main(mut self, view: MainView) {
+        if view == MainView::Review {
+            self.refresh_cards();
+        }
+        if *self.main_view.peek() != view {
+            self.main_view.set(view);
         }
     }
 
@@ -628,6 +746,7 @@ impl AppState {
                     self.links.set(None);
                     self.refresh_links();
                     self.refresh_changed_files();
+                    self.refresh_folder_tasks();
                 }
                 _ => {
                     let name = document::file_name(&path);
@@ -654,6 +773,7 @@ impl AppState {
                 drop(folder);
                 self.refresh_links();
                 self.refresh_changed_files();
+                self.refresh_folder_tasks();
             }
         });
     }
@@ -661,6 +781,8 @@ impl AppState {
     pub fn close_folder(mut self) {
         self.folder.set(None);
         self.links.set(None);
+        self.folder_tasks.set(None);
+        self.show_main(MainView::Doc);
         self.search.set(Search::default());
         if *self.panel.peek() != Panel::Toc {
             self.panel.set(Panel::Toc);
@@ -724,7 +846,8 @@ impl AppState {
             return;
         }
         let rerender = next.block_remote_images != before.block_remote_images
-            || next.language != before.language;
+            || next.language != before.language
+            || next.embeds_as_links != before.embeds_as_links;
         let rescan = next.respect_gitignore != before.respect_gitignore;
         self.settings.set(next.clone());
         if let Some(s) = store() {
@@ -817,17 +940,25 @@ impl AppState {
         let live = self.settings.peek().live_reload;
         let mut refresh_tree = false;
         let folder_root = self.folder.peek().as_ref().map(|f| f.tree.root.clone());
-        let tab_ids: Vec<(u64, PathBuf)> = self
+        // Each tab with the files it shows: its own and the ones it embeds.
+        let tab_ids: Vec<(u64, Vec<PathBuf>)> = self
             .tabs
             .peek()
             .iter()
-            .map(|t| (t.id, t.path.clone()))
+            .map(|t| {
+                let mut files = vec![t.path.clone()];
+                if let Some(l) = &t.loaded {
+                    files.extend(l.rendered.embeds.iter().cloned());
+                }
+                (t.id, files)
+            })
             .collect();
+        let mut reload: HashSet<u64> = HashSet::new();
         for p in &paths {
             if live {
-                for (id, tp) in &tab_ids {
-                    if tp == p {
-                        self.load(*id, true);
+                for (id, files) in &tab_ids {
+                    if files.contains(p) {
+                        reload.insert(*id);
                     }
                 }
             }
@@ -837,6 +968,13 @@ impl AppState {
             {
                 refresh_tree = true;
             }
+        }
+        for id in reload {
+            self.load(id, true);
+        }
+        let side = self.side.peek().as_ref().map(|s| s.path.clone());
+        if live && side.is_some_and(|s| paths.contains(&s)) {
+            self.load_side();
         }
         if refresh_tree {
             self.refresh_folder();

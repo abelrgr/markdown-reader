@@ -106,6 +106,8 @@ pub struct Settings {
     /// Reading aloud: speed (1 is normal) and voice (the system's default when `None`).
     pub speech_speed: f32,
     pub speech_voice: Option<String>,
+    /// Show `![[Note]]` as a link instead of the embedded note.
+    pub embeds_as_links: bool,
 }
 
 impl Default for Settings {
@@ -136,6 +138,7 @@ impl Default for Settings {
             wide_spacing: false,
             speech_speed: 1.0,
             speech_voice: None,
+            embeds_as_links: false,
         }
     }
 }
@@ -321,6 +324,30 @@ impl Store {
 
     pub fn save_notes(&self, n: &crate::notes::Notes) -> std::io::Result<()> {
         self.save("notes.json", n)
+    }
+
+    pub fn load_review(&self) -> crate::review::Review {
+        self.load("review.json")
+    }
+
+    pub fn save_review(&self, r: &crate::review::Review) -> std::io::Result<()> {
+        self.save("review.json", r)
+    }
+
+    pub fn load_highlights(&self) -> crate::notes::Notes {
+        self.load("highlights.json")
+    }
+
+    pub fn save_highlights(&self, h: &crate::notes::Notes) -> std::io::Result<()> {
+        self.save("highlights.json", h)
+    }
+
+    pub fn load_block_links(&self) -> crate::links::BlockLinks {
+        self.load("block-links.json")
+    }
+
+    pub fn save_block_links(&self, b: &crate::links::BlockLinks) -> std::io::Result<()> {
+        self.save("block-links.json", b)
     }
 
     pub fn load_reads(&self) -> crate::reads::Reads {
