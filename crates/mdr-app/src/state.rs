@@ -159,7 +159,10 @@ impl AppState {
             toasts: Signal::new_in_scope(Vec::new(), ScopeId::ROOT),
             lightbox: Signal::new_in_scope(None, ScopeId::ROOT),
             dragging: Signal::new_in_scope(false, ScopeId::ROOT),
-            system_dark: Signal::new_in_scope(false, ScopeId::ROOT),
+            system_dark: Signal::new_in_scope(
+                crate::system_theme::initial().unwrap_or(false),
+                ScopeId::ROOT,
+            ),
             clock: Signal::new_in_scope(Instant::now(), ScopeId::ROOT),
             bridge: Signal::new_in_scope(None, ScopeId::ROOT),
             page_ready: Signal::new_in_scope(false, ScopeId::ROOT),

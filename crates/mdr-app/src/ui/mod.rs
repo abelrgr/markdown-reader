@@ -11,6 +11,7 @@ mod welcome;
 use crate::bridge::{self, BridgeCmd};
 use crate::state::{AppState, Overlay};
 use crate::watch::Watcher;
+use dioxus::core::spawn_forever;
 use dioxus::prelude::*;
 use mdr_core::settings::{FontFamily, Surface, Theme};
 use std::cell::{Cell, RefCell};
@@ -61,6 +62,16 @@ pub fn Root() -> Element {
         });
     });
 
+    // The platform's light or dark preference.
+    use_hook(move || {
+        spawn_forever(crate::system_theme::watch(move |dark| {
+            let mut system_dark = app.system_dark;
+            if *system_dark.peek() != dark {
+                system_dark.set(dark);
+            }
+        }));
+    });
+
     // File watching.
     let watcher = use_hook(move || {
         let (tx, mut rx) = tokio::sync::mpsc::unbounded_channel::<PathBuf>();
@@ -104,10 +115,12 @@ pub fn Root() -> Element {
 
     let s = app.settings.read();
     let focus = *app.focus_mode.read();
+    // "System" resolves here, so the stylesheet needs no media query that the webview may get wrong.
     let theme = match s.theme {
-        Theme::System => "system",
         Theme::Light => "light",
         Theme::Dark => "dark",
+        Theme::System if *app.system_dark.read() => "dark",
+        Theme::System => "light",
     };
     let surface = match s.surface {
         Surface::Paper => "paper",
@@ -162,7 +175,15 @@ pub fn Root() -> Element {
                 e.prevent_default();
                 let mut d = app.dragging;
                 d.set(false);
-                let paths: Vec<PathBuf> = e.data_transfer().files().iter().map(|f| f.path()).collect();
+                // A drag that did not come from the file manager has nameless entries; the desktop
+                // layer turns those into the last path dropped from outside.
+                let paths: Vec<PathBuf> = e
+                    .data_transfer()
+                    .files()
+                    .iter()
+                    .map(|f| f.path())
+                    .filter(|p| p.is_absolute())
+                    .collect();
                 app.open_paths(paths);
             },
             chrome::Header {}

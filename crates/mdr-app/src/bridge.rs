@@ -138,7 +138,7 @@ fn handle(mut app: AppState, msg: BridgeMsg) {
             }
         }
         BridgeMsg::System { dark } => {
-            if *app.system_dark.peek() != dark {
+            if crate::system_theme::use_webview() && *app.system_dark.peek() != dark {
                 app.system_dark.set(dark);
             }
         }

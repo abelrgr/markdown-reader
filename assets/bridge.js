@@ -38,6 +38,11 @@ await (async () => {
     send({ type: 'key', combo });
   }, true);
 
+  // Nothing in the window is draggable: an image dragged from the document and dropped back would
+  // reach the drop handler as a nameless file, which the desktop layer fills in with the last path
+  // dropped from outside.
+  document.addEventListener('dragstart', (e) => e.preventDefault());
+
   document.addEventListener('click', (e) => {
     const copy = e.target.closest('.copy-code');
     if (copy) {

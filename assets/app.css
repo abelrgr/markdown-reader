@@ -37,27 +37,12 @@
   color-scheme: dark;
 }
 
-@media (prefers-color-scheme: dark) {
-  .app.theme-system {
-    --chrome: #141413; --paper: #1C1C1A; --sunk: #252522; --line: #2F2E2B;
-    --ink: #ECEAE4; --muted: #A9A59D; --faint: #8F8B84;
-    --accent: #86A4FF; --accent-ink: #141413; --accent-soft: #232C45; --mark: #5A4A12; --mark-current: #9A7A10;
-    --ok: #5CC98D; --danger: #F2827A;
-    --c-key: #D3A6F5; --c-str: #7FD3A2; --c-num: #F3A86B; --c-com: #8F8B84; --c-fn: #86A4FF; --c-tag: #F2827A; --c-type: #F3C88B;
-    --a-note: #86A4FF; --a-note-bg: #1F2638; --a-tip: #7FD3A2; --a-tip-bg: #1B2B22; --a-imp: #D3A6F5; --a-imp-bg: #2A2135;
-    --a-warn: #F3C88B; --a-warn-bg: #30261A; --a-caution: #F2827A; --a-caution-bg: #33201E;
-    --scrim: rgba(0, 0, 0, .55); --shadow: 0 24px 64px rgba(0, 0, 0, .5);
-    color-scheme: dark;
-  }
-}
 
 /* Reading surfaces change only the document sheet. */
 .app.surface-sepia { --doc-paper: #F6EEDC; --doc-ink: #3B2F1E; --doc-muted: #6B5A43; --doc-code-bg: #EFE4CC; }
 .app.theme-dark.surface-sepia { --doc-paper: #2A241B; --doc-ink: #EADFC8; --doc-muted: #BFAF92; --doc-code-bg: #332C21; }
-@media (prefers-color-scheme: dark) { .app.theme-system.surface-sepia { --doc-paper: #2A241B; --doc-ink: #EADFC8; --doc-muted: #BFAF92; --doc-code-bg: #332C21; } }
 .app.surface-contrast { --doc-paper: #FFFFFF; --doc-ink: #000000; --doc-muted: #222222; --doc-code-bg: #F2F2F2; }
 .app.theme-dark.surface-contrast { --doc-paper: #000000; --doc-ink: #FFFFFF; --doc-muted: #E0E0E0; --doc-code-bg: #111111; }
-@media (prefers-color-scheme: dark) { .app.theme-system.surface-contrast { --doc-paper: #000000; --doc-ink: #FFFFFF; --doc-muted: #E0E0E0; --doc-code-bg: #111111; } }
 
 * { box-sizing: border-box; }
 html, body { margin: 0; height: 100%; overflow: hidden; }

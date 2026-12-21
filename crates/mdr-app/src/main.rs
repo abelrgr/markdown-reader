@@ -6,6 +6,7 @@ mod assets;
 mod bridge;
 mod commands;
 mod state;
+mod system_theme;
 mod ui;
 mod watch;
 
@@ -33,7 +34,11 @@ fn main() {
     let mut cfg = Config::new()
         .with_window(window)
         .with_custom_head(assets::head())
-        .with_background_color((244, 243, 240, 255))
+        .with_background_color(if starts_dark() {
+            (20, 20, 19, 255)
+        } else {
+            (244, 243, 240, 255)
+        })
         .with_disable_context_menu(!cfg!(debug_assertions));
     if let Some(dir) = state::store().map(|s| s.dir().join("webview")) {
         cfg = cfg.with_data_directory(dir);
@@ -46,4 +51,17 @@ fn main() {
     dioxus::LaunchBuilder::desktop()
         .with_cfg(cfg)
         .launch(ui::Root);
+}
+
+/// Whether the window opens dark, so it does not flash light before the page paints.
+fn starts_dark() -> bool {
+    use mdr_core::settings::Theme;
+    let theme = state::store()
+        .map(|s| s.load_settings().theme)
+        .unwrap_or(Theme::System);
+    match theme {
+        Theme::Dark => true,
+        Theme::Light => false,
+        Theme::System => system_theme::initial() == Some(true),
+    }
 }
