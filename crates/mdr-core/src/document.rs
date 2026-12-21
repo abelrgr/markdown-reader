@@ -135,15 +135,15 @@ mod tests {
 
     #[test]
     fn decodes_utf8_bom_and_latin1() {
-        assert_eq!(decode(b"\xEF\xBB\xBFhola"), ("hola".into(), "UTF-8"));
-        let (t, e) = decode("canción en español, ñandú y pingüino".as_bytes());
+        assert_eq!(decode(b"\xEF\xBB\xBFhello"), ("hello".into(), "UTF-8"));
+        let (t, e) = decode("naïve café, jalapeño and façade".as_bytes());
         assert_eq!(
             (t.as_str(), e),
-            ("canción en español, ñandú y pingüino", "UTF-8")
+            ("naïve café, jalapeño and façade", "UTF-8")
         );
-        let latin1 = b"Caf\xe9 con le\xf1a y acci\xf3n en el pa\xeds del ping\xfcino";
+        let latin1 = b"Caf\xe9 au lait, jalape\xf1o and a fa\xe7ade in the na\xefve style";
         let (t, e) = decode(latin1);
-        assert!(t.starts_with("Café con leña"), "{t} {e}");
+        assert!(t.starts_with("Café au lait, jalapeño"), "{t} {e}");
         assert_ne!(e, "UTF-8");
     }
 
@@ -158,9 +158,9 @@ mod tests {
     fn loads_markdown_and_refuses_others() {
         let dir = tempfile::tempdir().unwrap();
         let md = dir.path().join("a.md");
-        std::fs::write(&md, "# Hola\r\n").unwrap();
+        std::fs::write(&md, "# Hello\r\n").unwrap();
         let doc = load(&md).unwrap();
-        assert_eq!(doc.text, "# Hola\r\n");
+        assert_eq!(doc.text, "# Hello\r\n");
         assert_eq!(doc.line_ending, LineEnding::CrLf);
         assert_eq!(
             load(&dir.path().join("x.md")).unwrap_err(),

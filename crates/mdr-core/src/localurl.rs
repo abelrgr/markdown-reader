@@ -111,9 +111,9 @@ mod tests {
 
     #[test]
     fn round_trips_paths_with_spaces_and_accents() {
-        let p = Path::new("/home/ana/Mis Notas - Café/img #1.png");
+        let p = Path::new("/home/ana/My Notes - Café/img #1.png");
         let enc = encode_path(p);
-        assert_eq!(enc, "/home/ana/Mis%20Notas%20-%20Caf%C3%A9/img%20%231.png");
+        assert_eq!(enc, "/home/ana/My%20Notes%20-%20Caf%C3%A9/img%20%231.png");
         assert_eq!(decode_path(&enc), p);
     }
 

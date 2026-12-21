@@ -424,7 +424,7 @@ mod tests {
         (r.blocks, r.sha)
     }
 
-    const V1: &str = "# Tueste\n\nEl grano verde y herbáceo se vuelve aromático.\n\n## Rendimiento\n\n$$\nE = \\frac{TDS \\times bebida}{dosis}\n$$\n\nEntre el 18 % y el 22 % sale equilibrado.\n";
+    const V1: &str = "# Roasting\n\nThe green and grassy bean turns aromatic.\n\n## Yield\n\n$$\nE = \\frac{TDS \\times beverage}{dose}\n$$\n\nBetween 18 % and 22 % comes out balanced.\n";
 
     fn find(blocks: &[Block], kind: BlockKind) -> usize {
         blocks.iter().position(|b| b.kind == kind).unwrap()
@@ -446,7 +446,7 @@ mod tests {
         );
 
         // A paragraph added at the top moves everything down.
-        let v2 = V1.replace("# Tueste\n", "# Tueste\n\nPrólogo nuevo.\n");
+        let v2 = V1.replace("# Roasting\n", "# Roasting\n\nA new prologue.\n");
         let (b2, sha2) = doc(&v2);
         let (r, updated) = notes.reconcile(path, &b2, &sha2);
         assert!(updated);
@@ -476,7 +476,7 @@ mod tests {
         let i = find(&b1, BlockKind::Math);
         notes.add(path, (&b1, &sha1), i, None, NoteColor::Green, 1);
 
-        let v2 = V1.replace("{dosis}", "{dosis} \\times 100");
+        let v2 = V1.replace("{dose}", "{dose} \\times 100");
         let (b2, sha2) = doc(&v2);
         let (r, _) = notes.reconcile(path, &b2, &sha2);
         assert_eq!(r.changed, 1);
@@ -486,7 +486,7 @@ mod tests {
             Placement::Changed(find(&b2, BlockKind::Math))
         );
         assert_eq!(n.doc_sha, sha1, "left for the user to confirm");
-        assert!(n.block.as_ref().unwrap().excerpt.contains("dosis"));
+        assert!(n.block.as_ref().unwrap().excerpt.contains("dose"));
 
         // "Still valid" attaches it to the new version.
         assert!(notes.attach(path, n.id, &b2, find(&b2, BlockKind::Math), &sha2));
@@ -501,16 +501,13 @@ mod tests {
         let path = Path::new("/a.md");
         let (b1, sha1) = doc(V1);
         let p = find(&b1, BlockKind::Paragraph);
-        let quote = make_quote(&b1[p].text, "grano verde y herbáceo", "El").unwrap();
-        assert_eq!(quote.prefix, "El ");
-        assert_eq!(quote.suffix, " se vuelve aromático.");
+        let quote = make_quote(&b1[p].text, "green and grassy bean", "The").unwrap();
+        assert_eq!(quote.prefix, "The ");
+        assert_eq!(quote.suffix, " turns aromatic.");
         let mut notes = Notes::default();
         notes.add(path, (&b1, &sha1), p, Some(quote), NoteColor::Pink, 1);
 
-        let v2 = V1.replace(
-            "se vuelve aromático",
-            "se transforma en algo aromático y dulce",
-        );
+        let v2 = V1.replace("turns aromatic", "becomes something aromatic and sweet");
         let (b2, sha2) = doc(&v2);
         let (r, _) = notes.reconcile(path, &b2, &sha2);
         assert_eq!(r.moved.len(), 1);
@@ -523,7 +520,7 @@ mod tests {
     #[test]
     fn a_deleted_block_leaves_its_note_unplaced() {
         let path = Path::new("/a.md");
-        let (b1, sha1) = doc("# A\n\n```mermaid\ngraph TD; Secado-->Maillard\n```\n\nTexto.\n");
+        let (b1, sha1) = doc("# A\n\n```mermaid\ngraph TD; Drying-->Maillard\n```\n\nText.\n");
         let mut notes = Notes::default();
         notes.add(
             path,
@@ -533,7 +530,7 @@ mod tests {
             NoteColor::Blue,
             1,
         );
-        let (b2, sha2) = doc("# A\n\nTexto.\n");
+        let (b2, sha2) = doc("# A\n\nText.\n");
         let (r, _) = notes.reconcile(path, &b2, &sha2);
         assert_eq!(r.lost, 1);
         assert_eq!(place(&notes.of(path)[0], &b2), Placement::Lost);
@@ -554,8 +551,8 @@ mod tests {
         let (b, sha) = doc(V1);
         let mut notes = Notes::default();
         let id = notes.add(path, (&b, &sha), 0, None, NoteColor::Yellow, 1);
-        assert!(notes.set_text(path, id, "hola", 2));
-        assert!(!notes.set_text(path, id, "hola", 3));
+        assert!(notes.set_text(path, id, "hello", 2));
+        assert!(!notes.set_text(path, id, "hello", 3));
         assert!(notes.set_color(path, id, NoteColor::Blue));
         assert!(notes.remove(path, id).is_some());
         assert!(notes.docs.is_empty());
@@ -563,12 +560,12 @@ mod tests {
 
     #[test]
     fn reads_notes_without_newer_fields() {
-        let json = r#"{"docs":{"/a.md":[{"id":4,"text":"hola"}]}}"#;
+        let json = r#"{"docs":{"/a.md":[{"id":4,"text":"hello"}]}}"#;
         let notes: Notes = serde_json::from_str(json).unwrap();
         let n = &notes.of(Path::new("/a.md"))[0];
         assert_eq!(
             (n.id, n.text.as_str(), n.color),
-            (4, "hola", NoteColor::Yellow)
+            (4, "hello", NoteColor::Yellow)
         );
         assert_eq!(place(n, &[]), Placement::Lost);
     }

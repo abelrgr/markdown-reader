@@ -181,27 +181,27 @@ mod tests {
     fn builds_sorted_tree_of_markdown_files() {
         let d = tempfile::tempdir().unwrap();
         let r = d.path();
-        fs::create_dir_all(r.join("notas/sub")).unwrap();
-        fs::create_dir_all(r.join("vacía")).unwrap();
-        fs::create_dir_all(r.join(".oculta")).unwrap();
+        fs::create_dir_all(r.join("notes/sub")).unwrap();
+        fs::create_dir_all(r.join("empty")).unwrap();
+        fs::create_dir_all(r.join(".hidden")).unwrap();
         for f in [
             "b.md",
             "a10.md",
             "a2.md",
-            "notas/x.md",
-            "notas/sub/y.markdown",
-            "vacía/foto.png",
-            ".oculta/z.md",
-            "ignorada.md",
+            "notes/x.md",
+            "notes/sub/y.markdown",
+            "empty/photo.png",
+            ".hidden/z.md",
+            "ignored.md",
         ] {
             fs::write(r.join(f), "x").unwrap();
         }
-        fs::write(r.join(".gitignore"), "ignorada.md\n").unwrap();
+        fs::write(r.join(".gitignore"), "ignored.md\n").unwrap();
         let t = scan(r, true).unwrap();
         let names: Vec<_> = t.nodes.iter().map(|n| n.name.as_str()).collect();
-        assert_eq!(names, ["notas", "a2.md", "a10.md", "b.md"]);
+        assert_eq!(names, ["notes", "a2.md", "a10.md", "b.md"]);
         assert_eq!(t.files.len(), 5);
-        assert!(t.files[0].ends_with("notas/sub/y.markdown"));
+        assert!(t.files[0].ends_with("notes/sub/y.markdown"));
         let all = scan(r, false).unwrap();
         assert_eq!(all.files.len(), 6);
     }

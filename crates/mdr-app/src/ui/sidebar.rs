@@ -261,7 +261,7 @@ fn RecentList(paths: Vec<PathBuf>, active: Option<PathBuf>) -> Element {
     }
 }
 
-/// `~/Notas/a.md` style paths.
+/// `~/Notes/a.md` style paths.
 pub fn short_path(p: &Path) -> String {
     let s = p.to_string_lossy().into_owned();
     if let Some(home) = std::env::var_os("HOME").or_else(|| std::env::var_os("USERPROFILE")) {

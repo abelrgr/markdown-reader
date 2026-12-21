@@ -67,7 +67,7 @@ mod tests {
     #[test]
     fn matches_in_order_and_ranks_word_starts_higher() {
         assert!(score("dg", "diagramas.md").is_some());
-        assert!(score("xz", "diagramas.md").is_none());
+        assert!(score("xz", "diagrams.md").is_none());
         let a = score("rd", "README.md").unwrap().0;
         let b = score("rd", "border.md").unwrap().0;
         assert!(a > b, "{a} {b}");
@@ -75,7 +75,7 @@ mod tests {
 
     #[test]
     fn ignores_accents_and_case() {
-        assert_eq!(score("reunion", "Reunión-lunes.md").unwrap().1.len(), 7);
-        assert!(score("TEMA", "Tema: oscuro").is_some());
+        assert_eq!(score("resume", "Résumé-draft.md").unwrap().1.len(), 6);
+        assert!(score("THEME", "Theme: dark").is_some());
     }
 }

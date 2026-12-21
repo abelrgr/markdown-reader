@@ -780,7 +780,7 @@ mod tests {
 
     #[test]
     fn blocks_carry_positions_into_the_html() {
-        let md = "# Café\n\nUn párrafo.\n\n- uno\n- dos\n\n$$\nE = mc^2\n$$\n\n```rust\nfn a() {}\n```\n\n```mermaid\ngraph TD; A-->B\n```\n\n![tueste](img/t.svg)\n\n| a |\n|---|\n| 1 |\n\n## Otra\n\nFinal.\n";
+        let md = "# Café\n\nA paragraph.\n\n- one\n- two\n\n$$\nE = mc^2\n$$\n\n```rust\nfn a() {}\n```\n\n```mermaid\ngraph TD; A-->B\n```\n\n![roast](img/r.svg)\n\n| a |\n|---|\n| 1 |\n\n## Other\n\nThe end.\n";
         let out = r(md);
         let kinds: Vec<BlockKind> = out.blocks.iter().map(|b| b.kind).collect();
         use BlockKind::*;
@@ -800,33 +800,33 @@ mod tests {
                 out.html
             );
         }
-        assert_eq!(out.blocks[1].text, "Un párrafo.");
+        assert_eq!(out.blocks[1].text, "A paragraph.");
         assert_eq!(out.blocks[4].text, "E = mc^2");
         assert_eq!(out.blocks[1].section.as_deref(), Some("café"));
-        assert_eq!(out.blocks[10].section.as_deref(), Some("otra"));
+        assert_eq!(out.blocks[10].section.as_deref(), Some("other"));
         assert_eq!(out.sha, sha256_hex(md));
     }
 
     #[test]
     fn block_fingerprints_follow_content_not_position() {
-        let a = r("Intro.\n\nEl tueste dura diez minutos.\n");
-        let b = r("Una línea nueva.\n\nIntro.\n\nEl tueste   dura\ndiez minutos.\n");
+        let a = r("Intro.\n\nThe roast takes ten minutes.\n");
+        let b = r("A new line.\n\nIntro.\n\nThe roast   takes\nten minutes.\n");
         assert_eq!(
             a.blocks[1].hash, b.blocks[2].hash,
             "same text, moved and rewrapped"
         );
         assert_ne!(a.blocks[0].pos, b.blocks[1].pos);
         assert_ne!(a.sha, b.sha);
-        let c = r("Intro.\n\nEl tueste dura once minutos.\n");
+        let c = r("Intro.\n\nThe roast takes eleven minutes.\n");
         assert_ne!(a.blocks[1].hash, c.blocks[1].hash);
     }
 
     #[test]
     fn renders_gfm_and_builds_toc() {
         let out = r(
-            "# Título\n\nHola mundo.\n\n## Sección dos\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n- [x] hecho\n- [ ] pendiente\n",
+            "# Résumé\n\nHello world.\n\n## Section two\n\n| a | b |\n|---|---|\n| 1 | 2 |\n\n- [x] done\n- [ ] pending\n",
         );
-        assert!(out.html.contains("<h1 id=\"título\""), "{}", out.html);
+        assert!(out.html.contains("<h1 id=\"résumé\""), "{}", out.html);
         assert!(out.html.contains("<table"));
         assert!(out.html.contains("type=\"checkbox\""));
         assert_eq!(out.toc.len(), 2);
@@ -834,11 +834,11 @@ mod tests {
             out.toc[1],
             TocEntry {
                 level: 2,
-                text: "Sección dos".into(),
-                id: "sección-dos".into()
+                text: "Section two".into(),
+                id: "section-two".into()
             }
         );
-        assert_eq!(out.title.as_deref(), Some("Título"));
+        assert_eq!(out.title.as_deref(), Some("Résumé"));
     }
 
     #[test]
@@ -920,7 +920,7 @@ mod tests {
 
     #[test]
     fn localizes_alerts_and_reads_front_matter() {
-        let md = "---\ntitle: Notas\ntags: [café, ciencia]\n---\n\n> [!WARNING]\n> Cuidado\n";
+        let md = "---\ntitle: Notes\ntags: [café, science]\n---\n\n> [!WARNING]\n> Careful\n";
         let out = render(
             md,
             &RenderOptions {
@@ -930,13 +930,13 @@ mod tests {
         );
         assert!(out.html.contains("markdown-alert-warning"));
         assert!(out.html.contains(">Advertencia<"), "{}", out.html);
-        assert_eq!(out.title.as_deref(), Some("Notas"));
-        assert_eq!(out.front_matter[1], ("tags".into(), "café, ciencia".into()));
+        assert_eq!(out.title.as_deref(), Some("Notes"));
+        assert_eq!(out.front_matter[1], ("tags".into(), "café, science".into()));
     }
 
     #[test]
     fn counts_words_and_reading_time() {
-        let out = r(&"palabra ".repeat(450));
+        let out = r(&"word ".repeat(450));
         assert_eq!(out.words, 450);
         assert_eq!(out.reading_minutes(), 3);
         assert_eq!(r("").reading_minutes(), 1);

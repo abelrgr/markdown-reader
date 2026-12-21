@@ -24,11 +24,11 @@ mod tests {
 
     #[test]
     fn wraps_body_and_escapes_title() {
-        let html = standalone_html("<Notas>", "<p>hola</p>", "p{color:red}", Lang::Es);
+        let html = standalone_html("<Notes>", "<p>hello</p>", "p{color:red}", Lang::Es);
         assert!(html.starts_with("<!DOCTYPE html>"));
         assert!(html.contains("<html lang=\"es\">"));
-        assert!(html.contains("<title>&lt;Notas&gt;</title>"));
-        assert!(html.contains("<p>hola</p>"));
+        assert!(html.contains("<title>&lt;Notes&gt;</title>"));
+        assert!(html.contains("<p>hello</p>"));
         assert!(html.contains("p{color:red}"));
     }
 }

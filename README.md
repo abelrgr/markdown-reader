@@ -59,7 +59,7 @@ Requirements: Rust 1.88 or newer and the webview libraries of your system.
 - macOS: nothing else.
 
 ```sh
-cargo run -p mdr-app --release -- examples/cafe-y-ciencia
+cargo run -p mdr-app --release -- examples/coffee-and-science
 ```
 
 Checks:

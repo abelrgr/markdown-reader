@@ -131,11 +131,11 @@ mod tests {
         let b = d.path().join("b.md");
         std::fs::write(
             &a,
-            "El TUESTE transforma.\nOtra línea\nsegundo tueste y tueste",
+            "The ROAST changes it.\nAnother line\nsecond roast and roast",
         )
         .unwrap();
-        std::fs::write(&b, "nada aquí").unwrap();
-        let r = search(&[a.clone(), b], "tueste", false);
+        std::fs::write(&b, "nothing here").unwrap();
+        let r = search(&[a.clone(), b], "roast", false);
         assert_eq!(r.total, 3);
         assert_eq!(r.files.len(), 1);
         let f = &r.files[0];
@@ -144,13 +144,13 @@ mod tests {
             f.hits[0],
             Hit {
                 line: 1,
-                before: "El ".into(),
-                matched: "TUESTE".into(),
-                after: " transforma.".into()
+                before: "The ".into(),
+                matched: "ROAST".into(),
+                after: " changes it.".into()
             }
         );
         assert_eq!(f.hits[2].line, 3);
-        assert_eq!(search(std::slice::from_ref(&a), "tueste", true).total, 2);
+        assert_eq!(search(std::slice::from_ref(&a), "roast", true).total, 2);
         assert_eq!(search(&[a], "  ", false).total, 0);
     }
 

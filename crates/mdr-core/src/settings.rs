@@ -315,7 +315,7 @@ mod tests {
         let d = tempfile::tempdir().unwrap();
         let store = Store::at(d.path());
         let mut notes = Notes::default();
-        let r = crate::render::render("Hola.\n", &Default::default());
+        let r = crate::render::render("Hello.\n", &Default::default());
         notes.add(
             Path::new("/a.md"),
             (&r.blocks, &r.sha),

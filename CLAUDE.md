@@ -34,4 +34,4 @@ Desktop Markdown reader written in Rust with Dioxus 0.7 (desktop renderer, syste
 - Text boxes use `initial_value`, not `value`: writing the value back on every keystroke drops
   characters when typing fast. To change a box's text from code, remount it (see `Find::revision`).
 - Shortcuts must be listed both in `commands::SHORTCUTS` and in `HANDLED` in `bridge.js` (a test checks it).
-- The design source is the Claude Design canvas "Markdown Reader — rediseño (Rust)".
+- The design source is the Claude Design canvas at https://claude.ai/artifact/33ekfCEWm6LTJteBjSpBQu.
