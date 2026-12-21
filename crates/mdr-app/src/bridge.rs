@@ -18,6 +18,9 @@ pub enum BridgeCmd {
         version: String,
         /// Positions (`data-sourcepos`) of the blocks notes can be attached to.
         blocks: Vec<String>,
+        /// Task list items can be ticked.
+        tasks: bool,
+        table_labels: TableLabels,
     },
     /// The notes changed: place them, their numbers and highlights again.
     Notes,
@@ -45,6 +48,84 @@ pub enum BridgeCmd {
     FindClear,
     /// Ask for the article's current HTML (diagrams included) to export it.
     GetHtml,
+    /// Mark the blocks that changed (an empty list clears the marks).
+    Changes {
+        items: Vec<mdr_core::diff::Change>,
+        labels: ChangeLabels,
+        /// Dim what did not change.
+        only: bool,
+    },
+    /// Start or stop showing the document as slides.
+    Present {
+        on: bool,
+    },
+    /// Go to another slide: `step` slides on, or slide `to`.
+    Slide {
+        step: i32,
+        to: Option<usize>,
+    },
+    /// Show or hide all the slides at once.
+    Overview {
+        on: bool,
+    },
+    /// Split the document into sentences for reading aloud.
+    SpeechCollect,
+    /// Highlight the sentence being read (-1: none).
+    Speak {
+        index: i64,
+    },
+    /// Put copies of the notes beside their blocks for printing, then say when ready.
+    PrintNotes,
+    /// Printing finished: remove the copies.
+    PrintDone,
+    /// Go to the next (1) or previous (-1) change.
+    ChangeStep {
+        step: i32,
+    },
+}
+
+/// Words for the tools the page adds to tables.
+#[derive(Debug, Clone, Serialize)]
+pub struct TableLabels {
+    pub filter: &'static str,
+    pub rows: &'static str,
+    pub sort: &'static str,
+}
+
+impl TableLabels {
+    pub fn new(lang: mdr_core::Lang) -> Self {
+        use mdr_core::T;
+        Self {
+            filter: T::TableFilter.get(lang),
+            rows: T::TableRows.get(lang),
+            sort: T::TableSort.get(lang),
+        }
+    }
+}
+
+/// Words the page shows next to changes.
+#[derive(Debug, Clone, Serialize)]
+pub struct ChangeLabels {
+    pub added: &'static str,
+    pub changed: &'static str,
+    pub removed: &'static str,
+    pub before: &'static str,
+    pub show: &'static str,
+    pub hide: &'static str,
+}
+
+impl ChangeLabels {
+    pub fn new(lang: mdr_core::Lang) -> Self {
+        use mdr_core::T;
+        Self {
+            added: T::ChangeAdded.get(lang),
+            changed: T::ChangeChanged.get(lang),
+            removed: T::ChangeRemovedN.get(lang),
+            before: T::ChangeBefore.get(lang),
+            show: T::Show.get(lang),
+            hide: T::Hide.get(lang),
+        }
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -95,6 +176,42 @@ enum BridgeMsg {
     Pick {
         #[serde(default)]
         pos: Option<String>,
+    },
+    /// The slide on screen.
+    Slide {
+        at: usize,
+        count: usize,
+        #[serde(default)]
+        overview: bool,
+    },
+    /// The document's sentences, and the first one on screen.
+    Sentences {
+        texts: Vec<String>,
+        #[serde(default)]
+        start: usize,
+    },
+    /// The notes are in place for printing.
+    #[serde(rename = "printReady")]
+    PrintReady,
+    /// A task list item was ticked or unticked.
+    Task {
+        pos: String,
+        checked: bool,
+    },
+    /// The change now in view (1-based).
+    Change {
+        current: usize,
+    },
+    /// The pointer rests on a link to a document (`None`: it left).
+    Preview {
+        #[serde(default)]
+        href: Option<String>,
+        #[serde(default)]
+        x: f64,
+        #[serde(default)]
+        y: f64,
+        #[serde(default)]
+        above: bool,
     },
 }
 
@@ -152,8 +269,9 @@ fn handle(mut app: AppState, msg: BridgeMsg) {
                     heading: active,
                 };
                 if app.views.peek().get(&id) != Some(&pos) {
-                    app.views.write().insert(id, pos);
+                    app.views.write().insert(id, pos.clone());
                 }
+                app.reading_at(pos.progress, pos.top, &pos.heading);
             }
         }
         BridgeMsg::Find { current, total } => {
@@ -171,6 +289,23 @@ fn handle(mut app: AppState, msg: BridgeMsg) {
             app.add_note_at(&pos, exact.map(|e| (e, prefix)));
         }
         BridgeMsg::Pick { pos } => app.pick_block(pos),
+        BridgeMsg::Task { pos, checked } => app.set_task(&pos, checked),
+        BridgeMsg::Sentences { texts, start } => app.speech_sentences(texts, start),
+        BridgeMsg::Slide {
+            at,
+            count,
+            overview,
+        } => app.slide_shown(at, count, overview),
+        BridgeMsg::PrintReady => {
+            dioxus::desktop::window().print();
+            app.send(BridgeCmd::PrintDone);
+        }
+        BridgeMsg::Change { current } => {
+            if *app.change_at.peek() != current {
+                app.change_at.set(current);
+            }
+        }
+        BridgeMsg::Preview { href, x, y, above } => app.preview_link(href, x, y, above),
         BridgeMsg::System { dark } => {
             if crate::system_theme::use_webview() && *app.system_dark.peek() != dark {
                 app.system_dark.set(dark);
@@ -181,7 +316,17 @@ fn handle(mut app: AppState, msg: BridgeMsg) {
 
 /// Escape closes the topmost thing that is open.
 fn escape(mut app: AppState) {
-    if app.note_moving.peek().is_some() {
+    if app.present.peek().is_some_and(|p| p.overview) {
+        app.send(BridgeCmd::Overview { on: false });
+    } else if app.present.peek().is_some() {
+        app.stop_present();
+    } else if app.speech.peek().is_some() {
+        app.stop_speech();
+    } else if *app.aids_open.peek() {
+        app.aids_open.set(false);
+    } else if app.preview.peek().is_some() {
+        app.preview.set(None);
+    } else if app.note_moving.peek().is_some() {
         app.cancel_moving_note();
     } else if app.lightbox.peek().is_some() {
         app.lightbox.set(None);

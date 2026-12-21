@@ -123,11 +123,26 @@ pub fn StatusBar() -> Element {
         None
     };
     let zoom = (s.zoom * 100.0).round() as i32;
+    let changes = app.changes.read().get(&tab.path).and_then(|v| {
+        let n = v.changes.len();
+        match v.base {
+            crate::reading::Base::LastRead(_) if n == 1 => {
+                Some(app.t(T::ChangesSinceOne).to_string())
+            }
+            crate::reading::Base::LastRead(_) if n > 1 => {
+                Some(fill(app.t(T::ChangesSince), &[("n", &n)]))
+            }
+            _ => None,
+        }
+    });
 
     rsx! {
         footer { class: "status",
             if let Some((text, gone)) = live {
                 span { class: if gone { "live gone" } else { "live" }, i {} "{text}" }
+            }
+            if let Some(n) = changes {
+                span { class: "chg-status", i {} "{n}" }
             }
             div { class: "spacer" }
             if let Some(l) = tab.loaded.as_ref() {
@@ -170,7 +185,24 @@ pub fn Toasts() -> Element {
     rsx! {
         div { class: "toasts", role: "status", "aria-live": "polite",
             for t in toasts {
-                div { key: "{t.id}", class: if t.error { "toast err" } else { "toast" }, "{t.text}" }
+                div { key: "{t.id}", class: if t.error { "toast err" } else { "toast" },
+                    span { "{t.text}" }
+                    if let Some(action) = t.action.clone() {
+                        button {
+                            class: "toast-act",
+                            onclick: move |_| {
+                                let id = t.id;
+                                app.toasts.clone().write().retain(|x| x.id != id);
+                                match action.clone() {
+                                    crate::state::ToastAction::UndoTask { path, line, checked } => {
+                                        app.undo_task(path, line, checked)
+                                    }
+                                }
+                            },
+                            {app.t(T::Undo)}
+                        }
+                    }
+                }
             }
         }
     }

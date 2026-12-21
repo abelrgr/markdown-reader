@@ -6,7 +6,7 @@ use percent_encoding::{AsciiSet, CONTROLS, percent_decode_str, utf8_percent_enco
 use std::path::{Path, PathBuf};
 
 /// Characters escaped in a path segment.
-const SEGMENT: &AsciiSet = &CONTROLS
+pub const PATH_SEGMENT: &AsciiSet = &CONTROLS
     .add(b' ')
     .add(b'"')
     .add(b'#')
@@ -36,7 +36,7 @@ pub fn encode_path(path: &Path) -> String {
         if i > 0 {
             out.push('/');
         }
-        out.extend(utf8_percent_encode(seg, SEGMENT));
+        out.extend(utf8_percent_encode(seg, PATH_SEGMENT));
     }
     out
 }

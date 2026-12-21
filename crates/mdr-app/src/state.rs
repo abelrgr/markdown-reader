@@ -5,6 +5,7 @@ use dioxus::core::spawn_forever;
 use dioxus::prelude::*;
 use mdr_core::document::{self, Document, LineEnding, LoadError};
 use mdr_core::notes::Notes;
+use mdr_core::reads::Reads;
 use mdr_core::render::{RenderOptions, Rendered};
 use mdr_core::search::SearchResult;
 use mdr_core::settings::{Panel, RecentKind, Recents, Session, SessionTab, Settings, Store, Theme};
@@ -90,6 +91,14 @@ pub enum Overlay {
     None,
     Palette(PaletteMode),
     Settings(Section),
+    ExportNotes,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum SearchScope {
+    #[default]
+    Files,
+    Notes,
 }
 
 #[derive(Clone, Debug, Default, PartialEq)]
@@ -116,6 +125,17 @@ pub struct Toast {
     pub id: u64,
     pub text: String,
     pub error: bool,
+    pub action: Option<ToastAction>,
+}
+
+/// A button on a toast.
+#[derive(Clone, Debug, PartialEq)]
+pub enum ToastAction {
+    UndoTask {
+        path: PathBuf,
+        line: usize,
+        checked: bool,
+    },
 }
 
 #[derive(Clone, Copy)]
@@ -146,12 +166,87 @@ pub struct AppState {
     pub note_moving: Signal<Option<u64>>,
     /// What the last placing of each document's notes found.
     pub notes_review: Signal<HashMap<PathBuf, crate::notes::NoteReview>>,
+    /// Reading progress and the last-read version of each document.
+    pub reads: Signal<Reads>,
+    /// Changes shown on each open document.
+    pub changes: Signal<HashMap<PathBuf, Rc<crate::reading::ChangeView>>>,
+    /// Remembered documents that changed on disk since they were last marked read.
+    pub changed_files: Signal<HashSet<PathBuf>>,
+    /// Dims what did not change.
+    pub only_changes: Signal<bool>,
+    /// The change the page last showed (1-based; 0: none yet).
+    pub change_at: Signal<usize>,
+    /// Links between the open folder's documents.
+    pub links: Signal<Option<Rc<mdr_core::links::LinkIndex>>>,
+    /// The linked document shown while the pointer rests on a link.
+    pub preview: Signal<Option<crate::links::Preview>>,
+    /// Which files the folder tree lists, by reading state.
+    pub files_filter: Signal<FileFilter>,
+    pub search_scope: Signal<SearchScope>,
+    pub notes_query: Signal<String>,
+    /// A note to show once its document is on screen.
+    pub note_scroll: Signal<Option<u64>>,
+    /// The reading aids popover.
+    pub aids_open: Signal<bool>,
+    /// Reading aloud, when on.
+    pub speech: Signal<Option<crate::speech::Speech>>,
+    /// Presentation mode, when on.
+    pub present: Signal<Option<crate::ui::present::Present>>,
+    /// The git history panel, when open.
+    pub history: Signal<Option<crate::history::HistoryView>>,
+}
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub enum FileFilter {
+    #[default]
+    All,
+    Unread,
+    Partial,
+    Read,
+    Changed,
+}
+
+impl FileFilter {
+    pub const ALL: [FileFilter; 5] = [
+        FileFilter::All,
+        FileFilter::Unread,
+        FileFilter::Partial,
+        FileFilter::Read,
+        FileFilter::Changed,
+    ];
+
+    pub fn matches(self, state: mdr_core::reads::ReadState) -> bool {
+        use mdr_core::reads::ReadState as R;
+        matches!(
+            (self, state),
+            (FileFilter::All, _)
+                | (FileFilter::Unread, R::Unread)
+                | (FileFilter::Partial, R::Partial(_))
+                | (FileFilter::Read, R::Read)
+                | (FileFilter::Changed, R::Changed)
+        )
+    }
+
+    pub fn label(self) -> T {
+        match self {
+            FileFilter::All => T::FilterAll,
+            FileFilter::Unread => T::FilterUnread,
+            FileFilter::Partial => T::FilterPartial,
+            FileFilter::Read => T::FilterRead,
+            FileFilter::Changed => T::FilterChanged,
+        }
+    }
 }
 
 impl AppState {
     pub fn new() -> Self {
-        let (settings, recents, notes) = match store() {
-            Some(s) => (s.load_settings(), s.load_recents(), s.load_notes()),
+        let (settings, recents, notes, reads) = match store() {
+            Some(s) => (
+                s.load_settings(),
+                s.load_recents(),
+                s.load_notes(),
+                s.load_reads(),
+            ),
             None => Default::default(),
         };
         Self {
@@ -180,6 +275,21 @@ impl AppState {
             note_focus: Signal::new_in_scope(None, ScopeId::ROOT),
             note_moving: Signal::new_in_scope(None, ScopeId::ROOT),
             notes_review: Signal::new_in_scope(HashMap::new(), ScopeId::ROOT),
+            reads: Signal::new_in_scope(reads, ScopeId::ROOT),
+            changes: Signal::new_in_scope(HashMap::new(), ScopeId::ROOT),
+            changed_files: Signal::new_in_scope(HashSet::new(), ScopeId::ROOT),
+            only_changes: Signal::new_in_scope(false, ScopeId::ROOT),
+            change_at: Signal::new_in_scope(0, ScopeId::ROOT),
+            links: Signal::new_in_scope(None, ScopeId::ROOT),
+            preview: Signal::new_in_scope(None, ScopeId::ROOT),
+            files_filter: Signal::new_in_scope(FileFilter::All, ScopeId::ROOT),
+            search_scope: Signal::new_in_scope(SearchScope::Files, ScopeId::ROOT),
+            notes_query: Signal::new_in_scope(String::new(), ScopeId::ROOT),
+            note_scroll: Signal::new_in_scope(None, ScopeId::ROOT),
+            aids_open: Signal::new_in_scope(false, ScopeId::ROOT),
+            speech: Signal::new_in_scope(None, ScopeId::ROOT),
+            present: Signal::new_in_scope(None, ScopeId::ROOT),
+            history: Signal::new_in_scope(None, ScopeId::ROOT),
         }
     }
 
@@ -217,11 +327,30 @@ impl AppState {
 
     // ----- Toasts -----
 
-    pub fn toast(mut self, text: String, error: bool) {
+    pub fn toast(self, text: String, error: bool) {
+        self.push_toast(text, error, None);
+    }
+
+    /// A toast with a button, shown a little longer.
+    pub fn toast_with(self, text: String, action: ToastAction) {
+        self.push_toast(text, false, Some(action));
+    }
+
+    fn push_toast(mut self, text: String, error: bool, action: Option<ToastAction>) {
         let id = next_id();
-        self.toasts.write().push(Toast { id, text, error });
+        let ms = if error || action.is_some() {
+            5000
+        } else {
+            2600
+        };
+        self.toasts.write().push(Toast {
+            id,
+            text,
+            error,
+            action,
+        });
         spawn_forever(async move {
-            tokio::time::sleep(Duration::from_millis(if error { 5000 } else { 2600 })).await;
+            tokio::time::sleep(Duration::from_millis(ms)).await;
             self.toasts.write().retain(|t| t.id != id);
         });
     }
@@ -289,6 +418,15 @@ impl AppState {
                 }
             }
         }
+        if let Some(top) = self.resume_top(&path) {
+            self.views.write().insert(
+                id,
+                ViewPos {
+                    top,
+                    ..Default::default()
+                },
+            );
+        }
         self.active.set(Some(id));
         self.recents.write().touch(&path, RecentKind::File);
         self.save_recents();
@@ -332,6 +470,7 @@ impl AppState {
                 other => other.resolve(),
             },
             local_url_prefix: crate::assets::LOCAL_PREFIX.to_string(),
+            wiki: None,
         }
     }
 
@@ -346,12 +485,19 @@ impl AppState {
         else {
             return;
         };
-        let opts = self.render_options(&path);
+        let mut opts = self.render_options(&path);
+        opts.wiki = self.wiki_for(&path);
         let doc_path = path.clone();
         spawn_forever(async move {
             let result =
                 tokio::task::spawn_blocking(move || -> Result<(Document, Rendered), LoadError> {
                     let doc = document::load(&path)?;
+                    if opts.wiki.is_none()
+                        && let Some(dir) = path.parent()
+                    {
+                        opts.wiki =
+                            Some(std::sync::Arc::new(mdr_core::links::WikiIndex::of_dir(dir)));
+                    }
                     let rendered = mdr_core::render::render(&doc.text, &opts);
                     Ok((doc, rendered))
                 })
@@ -389,6 +535,8 @@ impl AppState {
             drop(tabs);
             if let Some(loaded) = fresh {
                 self.reconcile_notes(&doc_path, &loaded);
+                let stamp = mdr_core::reads::stamp(&doc_path);
+                self.after_render(&doc_path, &loaded, stamp);
             }
         });
     }
@@ -477,6 +625,9 @@ impl AppState {
                     self.settings.write().sidebar_visible = true;
                     self.recents.write().touch(&path, RecentKind::Folder);
                     self.save_recents();
+                    self.links.set(None);
+                    self.refresh_links();
+                    self.refresh_changed_files();
                 }
                 _ => {
                     let name = document::file_name(&path);
@@ -500,12 +651,16 @@ impl AppState {
                 if let Some(f) = folder.as_mut().filter(|f| f.tree.root == root) {
                     f.tree = Rc::new(tree);
                 }
+                drop(folder);
+                self.refresh_links();
+                self.refresh_changed_files();
             }
         });
     }
 
     pub fn close_folder(mut self) {
         self.folder.set(None);
+        self.links.set(None);
         self.search.set(Search::default());
         if *self.panel.peek() != Panel::Toc {
             self.panel.set(Panel::Toc);
@@ -654,6 +809,7 @@ impl AppState {
             }
         }
         self.open_paths(args);
+        self.refresh_changed_files();
     }
 
     /// Handles a changed path from the file watcher.

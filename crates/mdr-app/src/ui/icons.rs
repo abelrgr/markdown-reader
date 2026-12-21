@@ -59,6 +59,22 @@ fn shape(name: &str) -> &'static str {
         "circle-half" => {
             r#"<circle cx="12" cy="12" r="9"/><path d="M12 3v18" /><path d="M12 3a9 9 0 0 1 0 18z" fill="currentColor"/>"#
         }
+        "play" => r#"<path d="M7 4v16l13-8z"/>"#,
+        "pause" => r#"<path d="M8 5v14M16 5v14"/>"#,
+        "skip-back" => r#"<path d="M19 5v14L9 12zM5 5v14"/>"#,
+        "skip-forward" => r#"<path d="M5 5v14l10-7zM19 5v14"/>"#,
+        "volume" => {
+            r#"<path d="M4 9v6h4l5 4V5L8 9z"/><path d="M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12"/>"#
+        }
+        "slides" => {
+            r#"<rect x="3" y="4" width="18" height="12" rx="2"/><path d="M12 16v4M8 20h8"/>"#
+        }
+        "history" => r#"<path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5M12 7v5l3 2"/>"#,
+        "grid" => {
+            r#"<rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/>"#
+        }
+        "chevron-left" => r#"<path d="m15 6-6 6 6 6"/>"#,
+        "check" => r#"<path d="m5 12 5 5 9-10"/>"#,
         "arrow-left" => r#"<path d="M19 12H5m6-6-6 6 6 6"/>"#,
         _ => r#"<circle cx="12" cy="12" r="2"/>"#,
     }

@@ -390,3 +390,88 @@ pub fn NoteAddControls() -> Element {
         }
     }
 }
+
+#[derive(Clone, Copy, PartialEq)]
+enum ExportFormat {
+    Markdown,
+    Pdf,
+}
+
+/// Exporting the active document's notes: a Markdown summary or a printout with them beside
+/// their blocks.
+#[component]
+pub fn ExportNotesDialog() -> Element {
+    let mut app = use_context::<AppState>();
+    let mut format = use_signal(|| ExportFormat::Markdown);
+    let Some(tab) = app.active_tab() else {
+        return rsx! {};
+    };
+    let placed = app.placed_notes(&tab);
+    let lost = placed
+        .iter()
+        .filter(|p| p.placement.block().is_none())
+        .count();
+    let title = fill(app.t(T::ExportNotesOf), &[("name", &tab.name())]);
+    let sub = fill(
+        app.t(T::ExportNotesSub),
+        &[("n", &placed.len()), ("lost", &lost)],
+    );
+    let out_name = match format() {
+        ExportFormat::Markdown => crate::notes::notes_file_name(&tab.path),
+        ExportFormat::Pdf => tab
+            .path
+            .file_stem()
+            .map(|s| format!("{}.pdf", s.to_string_lossy()))
+            .unwrap_or_default(),
+    };
+    let options = [
+        (
+            ExportFormat::Markdown,
+            T::ExportMarkdown,
+            T::ExportMarkdownHint,
+            "file",
+        ),
+        (ExportFormat::Pdf, T::ExportPdf, T::ExportPdfHint, "printer"),
+    ];
+    rsx! {
+        div { class: "scrim", onclick: move |_| app.overlay.set(crate::state::Overlay::None) }
+        div { class: "dialog export-notes", role: "dialog", "aria-label": "{title}",
+            div { class: "ed-head",
+                h2 { "{title}" }
+                p { "{sub}" }
+            }
+            div { class: "ed-options", role: "radiogroup",
+                for (f, label, hint, icon) in options {
+                    button {
+                        key: "{label:?}",
+                        role: "radio",
+                        class: if format() == f { "ed-opt on" } else { "ed-opt" },
+                        "aria-checked": "{format() == f}",
+                        onclick: move |_| format.set(f),
+                        span { class: "ico", Icon { name: icon } }
+                        span { class: "txt",
+                            b { {app.t(label)} }
+                            small { {app.t(hint)} }
+                        }
+                    }
+                }
+            }
+            div { class: "ed-foot",
+                span { class: "saved-as", {app.t(T::SavedAs)} " " b { "{out_name}" } }
+                button { class: "btn", onclick: move |_| app.overlay.set(crate::state::Overlay::None), {app.t(T::Cancel)} }
+                button {
+                    class: "btn primary",
+                    disabled: placed.is_empty(),
+                    onclick: move |_| {
+                        app.overlay.set(crate::state::Overlay::None);
+                        match format() {
+                            ExportFormat::Markdown => app.export_notes_markdown(),
+                            ExportFormat::Pdf => app.print_with_notes(),
+                        }
+                    },
+                    {app.t(T::ExportAction)}
+                }
+            }
+        }
+    }
+}

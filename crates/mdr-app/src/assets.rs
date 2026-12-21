@@ -38,6 +38,26 @@ const FILES: &[(&str, &str, &[u8])] = &[
         include_bytes!("../../../assets/fonts/STIXTwoMath.ttf"),
     ),
     (
+        "fonts/OpenDyslexic-Regular.woff2",
+        "font/woff2",
+        include_bytes!("../../../assets/fonts/OpenDyslexic-Regular.woff2"),
+    ),
+    (
+        "fonts/OpenDyslexic-Bold.woff2",
+        "font/woff2",
+        include_bytes!("../../../assets/fonts/OpenDyslexic-Bold.woff2"),
+    ),
+    (
+        "fonts/OpenDyslexic-Italic.woff2",
+        "font/woff2",
+        include_bytes!("../../../assets/fonts/OpenDyslexic-Italic.woff2"),
+    ),
+    (
+        "fonts/OpenDyslexic-Bold-Italic.woff2",
+        "font/woff2",
+        include_bytes!("../../../assets/fonts/OpenDyslexic-Bold-Italic.woff2"),
+    ),
+    (
         "icon.png",
         "image/png",
         include_bytes!("../../../packaging/icons/markdown-reader-256.png"),

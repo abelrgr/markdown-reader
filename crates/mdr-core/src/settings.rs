@@ -59,12 +59,14 @@ pub enum Panel {
     Toc,
     Files,
     Search,
+    Links,
 }
 
 pub const FONT_SIZE_RANGE: (u8, u8) = (13, 26);
 pub const LINE_HEIGHT_RANGE: (f32, f32) = (1.3, 2.1);
 pub const WIDTH_RANGE: (u16, u16) = (50, 120);
 pub const ZOOM_RANGE: (f32, f32) = (0.6, 2.0);
+pub const RULER_LINES_RANGE: (u8, u8) = (1, 5);
 
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
 #[serde(default)]
@@ -85,6 +87,25 @@ pub struct Settings {
     pub wrap_code: bool,
     pub sidebar_visible: bool,
     pub notes_visible: bool,
+    /// Mark what changed in a document since it was last marked read.
+    pub track_changes: bool,
+    /// Reading minutes beside each heading of the table of contents.
+    pub section_minutes: bool,
+    /// Ticking a task list item saves it in the file.
+    pub edit_tasks: bool,
+    /// A band that follows the pointer to keep the place in the line.
+    pub ruler: bool,
+    /// The band's height in lines.
+    pub ruler_lines: u8,
+    /// Dim the page above and below the band.
+    pub dim_rest: bool,
+    /// A font designed for readers with dyslexia.
+    pub dyslexic_font: bool,
+    /// More space between letters, words and lines.
+    pub wide_spacing: bool,
+    /// Reading aloud: speed (1 is normal) and voice (the system's default when `None`).
+    pub speech_speed: f32,
+    pub speech_voice: Option<String>,
 }
 
 impl Default for Settings {
@@ -105,6 +126,16 @@ impl Default for Settings {
             wrap_code: true,
             sidebar_visible: true,
             notes_visible: true,
+            track_changes: true,
+            section_minutes: true,
+            edit_tasks: true,
+            ruler: false,
+            ruler_lines: 2,
+            dim_rest: false,
+            dyslexic_font: false,
+            wide_spacing: false,
+            speech_speed: 1.0,
+            speech_voice: None,
         }
     }
 }
@@ -117,6 +148,10 @@ impl Settings {
             finite_or(self.line_height, 1.7).clamp(LINE_HEIGHT_RANGE.0, LINE_HEIGHT_RANGE.1);
         self.width = self.width.clamp(WIDTH_RANGE.0, WIDTH_RANGE.1);
         self.zoom = finite_or(self.zoom, 1.0).clamp(ZOOM_RANGE.0, ZOOM_RANGE.1);
+        self.speech_speed = finite_or(self.speech_speed, 1.0).clamp(0.5, 2.0);
+        self.ruler_lines = self
+            .ruler_lines
+            .clamp(RULER_LINES_RANGE.0, RULER_LINES_RANGE.1);
         self
     }
 }
@@ -286,6 +321,14 @@ impl Store {
 
     pub fn save_notes(&self, n: &crate::notes::Notes) -> std::io::Result<()> {
         self.save("notes.json", n)
+    }
+
+    pub fn load_reads(&self) -> crate::reads::Reads {
+        self.load("reads.json")
+    }
+
+    pub fn save_reads(&self, r: &crate::reads::Reads) -> std::io::Result<()> {
+        self.save("reads.json", r)
     }
 
     fn load<V: DeserializeOwned + Default>(&self, name: &str) -> V {

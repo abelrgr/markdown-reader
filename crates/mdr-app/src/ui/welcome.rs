@@ -13,6 +13,17 @@ pub fn Welcome() -> Element {
     let lang = app.lang();
     let recents: Vec<_> = app.recents.read().sorted().into_iter().take(8).collect();
     let has_unpinned = recents.iter().any(|r| !r.pinned);
+    // Documents started and not finished, newest first.
+    let changed = app.changed_files.read().clone();
+    let reading: Vec<_> = app
+        .reads
+        .read()
+        .in_progress()
+        .into_iter()
+        .filter(|(p, _)| p.is_file())
+        .take(3)
+        .map(|(p, r)| (p.clone(), r.clone(), changed.contains(p)))
+        .collect();
 
     rsx! {
         main { class: "main",
@@ -41,6 +52,47 @@ pub fn Welcome() -> Element {
                         }
                     }
                     section { class: "welcome-col recent-wrap", style: "flex-basis: 380px; gap: 6px",
+                        if !reading.is_empty() {
+                            div { class: "recent-head",
+                                h2 { {app.t(T::ContinueReading)} }
+                            }
+                            div { class: "continue-cards",
+                                for (path, rec, changed) in reading {
+                                    {
+                                        let name = mdr_core::document::file_name(&path);
+                                        let folder = path.parent().map(super::sidebar::short_path).unwrap_or_default();
+                                        let title = rec.title.clone().unwrap_or_else(|| name.clone());
+                                        let pct = (rec.progress * 100.0).round() as u32;
+                                        let p = path.clone();
+                                        let at = rec.heading_text.clone();
+                                        rsx! {
+                                            button {
+                                                key: "{path.display()}",
+                                                class: if changed { "continue-card changed" } else { "continue-card" },
+                                                title: "{path.display()}",
+                                                onclick: move |_| app.open(p.clone(), None),
+                                                span { class: "cc-top",
+                                                    span { class: "folder", "{folder}" }
+                                                    span { {when(rec.opened_at, lang)} }
+                                                }
+                                                b { "{title}" }
+                                                if !at.is_empty() {
+                                                    span { class: "cc-where", {app.t(T::LeftOffAt)} ": " "{at}" }
+                                                }
+                                                span { class: "cc-bar",
+                                                    span { class: "read-bar", span { style: "display: block; height: 100%; width: {pct}%; background: var(--accent)" } }
+                                                    "{pct} %"
+                                                    span { class: "cta",
+                                                        if changed { {app.t(T::SeeChanges)} } else { {app.t(T::Continue)} }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                            div { style: "height: 18px" }
+                        }
                         div { class: "recent-head",
                             h2 { {app.t(T::PinnedAndRecent)} }
                             if has_unpinned {

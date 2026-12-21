@@ -174,7 +174,7 @@ fn words(s: &str) -> HashSet<String> {
 }
 
 /// Share of words two texts have in common (Jaccard), 0 to 1.
-fn similarity(a: &str, b: &str) -> f32 {
+pub(crate) fn similarity(a: &str, b: &str) -> f32 {
     let (a, b) = (words(a), words(b));
     if a.is_empty() && b.is_empty() {
         return 1.0;
@@ -568,5 +568,105 @@ mod tests {
             (4, "hello", NoteColor::Yellow)
         );
         assert_eq!(place(n, &[]), Placement::Lost);
+    }
+}
+
+/// A note that contains the text searched for.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct NoteHit {
+    pub path: std::path::PathBuf,
+    pub id: u64,
+    pub before: String,
+    pub matched: String,
+    pub after: String,
+    /// What it is attached to: the quoted text, else the start of the block.
+    pub anchor: String,
+    pub updated: u64,
+}
+
+impl Notes {
+    /// Notes whose text (or quoted text) contains `query`, ignoring case, grouped by document and
+    /// newest first within each.
+    pub fn search(&self, query: &str) -> Vec<NoteHit> {
+        let q = query.trim().to_lowercase();
+        if q.is_empty() {
+            return Vec::new();
+        }
+        let mut hits = Vec::new();
+        for (path, notes) in &self.docs {
+            let mut doc_hits: Vec<NoteHit> = notes
+                .iter()
+                .filter_map(|n| {
+                    let anchor = n
+                        .quote
+                        .as_ref()
+                        .map(|q| q.exact.clone())
+                        .or_else(|| n.block.as_ref().map(|b| b.excerpt.clone()))
+                        .unwrap_or_default();
+                    let (before, matched, after) = cut(&n.text, &q).or_else(|| cut(&anchor, &q))?;
+                    Some(NoteHit {
+                        path: std::path::PathBuf::from(path),
+                        id: n.id,
+                        before,
+                        matched,
+                        after,
+                        anchor,
+                        updated: n.updated.max(n.created),
+                    })
+                })
+                .collect();
+            doc_hits.sort_by_key(|h| std::cmp::Reverse(h.updated));
+            hits.extend(doc_hits);
+        }
+        hits
+    }
+}
+
+/// `text` around the first match of the lowercase `q`, on one line and shortened.
+fn cut(text: &str, q: &str) -> Option<(String, String, String)> {
+    let flat = crate::render::normalize_space(text);
+    let lower = flat.to_lowercase();
+    // Lowercasing can change lengths; only use the match when it maps back cleanly.
+    let at = lower.find(q).filter(|_| lower.len() == flat.len())?;
+    let end = at + q.len();
+    let before: String = {
+        let b = &flat[..at];
+        let n = b.chars().count();
+        if n > 40 {
+            format!("…{}", b.chars().skip(n - 40).collect::<String>())
+        } else {
+            b.to_string()
+        }
+    };
+    let after: String = {
+        let a = &flat[end..];
+        if a.chars().count() > 80 {
+            format!("{}…", a.chars().take(80).collect::<String>())
+        } else {
+            a.to_string()
+        }
+    };
+    Some((before, flat[at..end].to_string(), after))
+}
+
+#[cfg(test)]
+mod search_tests {
+    use super::*;
+
+    #[test]
+    fn finds_notes_by_text_or_quote() {
+        let r = crate::render::render("Use a refractometer.\n\nSecond.\n", &Default::default());
+        let mut notes = Notes::default();
+        let p = Path::new("/a.md");
+        let id = notes.add(p, (&r.blocks, &r.sha), 0, None, NoteColor::Yellow, 1);
+        notes.set_text(p, id, "Measure after cooling to 25 °C", 2);
+        let id2 = notes.add(p, (&r.blocks, &r.sha), 1, None, NoteColor::Blue, 3);
+        notes.set_text(p, id2, "Nothing", 4);
+        let hits = notes.search("COOLING");
+        assert_eq!(hits.len(), 1);
+        assert_eq!(hits[0].matched, "cooling");
+        assert_eq!(hits[0].before, "Measure after ");
+        assert_eq!(notes.search("refractometer")[0].id, id);
+        assert!(notes.search("  ").is_empty());
     }
 }

@@ -1,11 +1,16 @@
 //! The window: layout, background tasks and overlays.
 
+mod aids;
+mod changes;
 mod chrome;
+mod history;
 mod icons;
 mod notes;
 mod palette;
+pub mod present;
 mod settings;
 mod sidebar;
+mod speech;
 mod viewer;
 mod welcome;
 
@@ -160,6 +165,15 @@ pub fn Root() -> Element {
     if focus {
         class.push_str(" focus");
     }
+    if app.present.read().is_some() {
+        class.push_str(" presenting");
+    }
+    if s.dyslexic_font {
+        class.push_str(" aid-dyslexic");
+    }
+    if s.wide_spacing {
+        class.push_str(" aid-spacing");
+    }
     let style = format!(
         "--doc-size:{}px;--doc-lh:{};--doc-width:{}ch;--doc-zoom:{}",
         s.font_size, s.line_height, s.width, s.zoom
@@ -222,6 +236,7 @@ pub fn Root() -> Element {
             match overlay {
                 Overlay::Palette(mode) => rsx! { palette::Palette { key: "{mode:?}", mode } },
                 Overlay::Settings(section) => rsx! { settings::SettingsDialog { section } },
+                Overlay::ExportNotes => rsx! { notes::ExportNotesDialog {} },
                 Overlay::None => rsx! {},
             }
             if dragging {

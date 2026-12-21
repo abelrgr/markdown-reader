@@ -201,7 +201,7 @@ fn Behavior() -> Element {
     let s = app.settings.read().clone();
     type Get = fn(&Settings) -> bool;
     type Set = fn(&mut Settings, bool);
-    let toggles: [(T, T, Get, Set); 5] = [
+    let toggles: [(T, T, Get, Set); 8] = [
         (
             T::RestoreSession,
             T::RestoreSessionHelp,
@@ -231,6 +231,24 @@ fn Behavior() -> Element {
             T::WrapCodeHelp,
             |s| s.wrap_code,
             |s, v| s.wrap_code = v,
+        ),
+        (
+            T::TrackChanges,
+            T::TrackChangesHelp,
+            |s| s.track_changes,
+            |s, v| s.track_changes = v,
+        ),
+        (
+            T::EditTasks,
+            T::EditTasksHelp,
+            |s| s.edit_tasks,
+            |s, v| s.edit_tasks = v,
+        ),
+        (
+            T::SectionMinutesSetting,
+            T::SectionMinutesHelp,
+            |s| s.section_minutes,
+            |s, v| s.section_minutes = v,
         ),
     ];
     let langs = [

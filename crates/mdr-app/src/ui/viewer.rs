@@ -1,6 +1,7 @@
 //! The document: toolbar, reading progress, rendered Markdown and find bar.
 
 use super::Icon;
+use super::changes::{ChangeRail, ChangesBanner};
 use super::notes::{NoteAddControls, NotesBanner, NotesMargin};
 use crate::bridge::BridgeCmd;
 use crate::commands::{self, Cmd};
@@ -19,6 +20,7 @@ pub fn Viewer() -> Element {
         let Some((id, generation)) = shown() else {
             return;
         };
+        app.stop_speech();
         let (mermaid, wants_anchor, blocks) = {
             let tabs = app.tabs.peek();
             let Some(tab) = tabs.iter().find(|t| t.id == id) else {
@@ -50,7 +52,15 @@ pub fn Viewer() -> Element {
             anchor,
             version: format!("{id}-{generation}"),
             blocks,
+            tasks: app.settings.peek().edit_tasks,
+            table_labels: crate::bridge::TableLabels::new(app.lang()),
         });
+        app.send_changes();
+        if let Some(note) = *app.note_scroll.peek() {
+            let mut ns = app.note_scroll;
+            ns.set(None);
+            app.send(BridgeCmd::ScrollToNote { id: note });
+        }
         let find = app.find.peek().clone();
         if find.open && !find.query.is_empty() {
             app.send(BridgeCmd::Find {
@@ -58,6 +68,14 @@ pub fn Viewer() -> Element {
                 step: 0,
             });
         }
+    });
+
+    // Changes marked or cleared without a new rendering (mark as read, only changes).
+    use_effect(move || {
+        let path = app.active_tab().map(|t| t.path);
+        let view = path.and_then(|p| app.changes.read().get(&p).cloned());
+        let _ = (view, app.only_changes.read());
+        app.send_changes();
     });
 
     let Some(tab) = app.active_tab() else {
@@ -71,6 +89,13 @@ pub fn Viewer() -> Element {
         .map(|v| v.progress)
         .unwrap_or(0.0);
     let find_open = app.find.read().open;
+    let aids_open = *app.aids_open.read();
+    let speaking = app.speech.read().is_some();
+    let history_open = app
+        .history
+        .read()
+        .as_ref()
+        .is_some_and(|h| h.path == tab.path);
     let find_revision = app.find.read().revision;
     let note_count = app.notes.read().count(&tab.path);
     let notes_shown = app.notes_shown();
@@ -93,7 +118,7 @@ pub fn Viewer() -> Element {
     let generation = format!("{}-{}", tab.id, tab.generation);
 
     rsx! {
-        main { class: "main",
+        main { class: if history_open { "main with-history" } else { "main" },
             div { class: "toolbar",
                 div { class: "crumbs", title: "{tab.path.display()}",
                     for c in crumbs {
@@ -114,6 +139,25 @@ pub fn Viewer() -> Element {
                     }
                 }
                 button {
+                    class: if speaking { "ib on" } else { "ib" },
+                    title: app.t(T::CmdReadAloud),
+                    "aria-label": app.t(T::CmdReadAloud),
+                    "aria-pressed": "{speaking}",
+                    onclick: move |_| commands::run(app, Cmd::ReadAloud),
+                    Icon { name: "volume" }
+                }
+                button {
+                    class: if aids_open { "ib aa on" } else { "ib aa" },
+                    title: app.t(T::ReadingAids),
+                    "aria-label": app.t(T::ReadingAids),
+                    "aria-expanded": "{aids_open}",
+                    onclick: move |_| {
+                        let mut o = app.aids_open;
+                        o.set(!aids_open);
+                    },
+                    "Aa"
+                }
+                button {
                     class: if find_open { "ib on" } else { "ib" },
                     title: app.t(T::FindInDocument),
                     "aria-label": app.t(T::FindInDocument),
@@ -128,6 +172,21 @@ pub fn Viewer() -> Element {
                     "aria-label": app.t(T::CmdExportHtml),
                     onclick: move |_| commands::run(app, Cmd::ExportHtml),
                     Icon { name: "download" }
+                }
+                button {
+                    class: if history_open { "ib on" } else { "ib" },
+                    title: app.t(T::CmdHistory),
+                    "aria-label": app.t(T::CmdHistory),
+                    "aria-pressed": "{history_open}",
+                    onclick: move |_| commands::run(app, Cmd::History),
+                    Icon { name: "history" }
+                }
+                button {
+                    class: "ib",
+                    title: app.t(T::CmdPresent),
+                    "aria-label": app.t(T::CmdPresent),
+                    onclick: move |_| commands::run(app, Cmd::Present),
+                    Icon { name: "slides" }
                 }
                 button {
                     class: "ib",
@@ -170,6 +229,7 @@ pub fn Viewer() -> Element {
                         button { class: "btn", onclick: move |_| app.reload_active(), {app.t(T::CmdReload)} }
                     }
                 } else if let Some(html) = html {
+                    ChangesBanner {}
                     NotesBanner {}
                     div { class: if notes_shown { "doc-wrap with-notes" } else { "doc-wrap" },
                         article {
@@ -183,6 +243,17 @@ pub fn Viewer() -> Element {
                         NoteAddControls {}
                     }
                 }
+            }
+            ChangeRail {}
+            super::aids::ReadingRuler {}
+            if aids_open {
+                super::aids::AidsPopover {}
+            }
+            LinkPreview {}
+            super::speech::SpeechPlayer {}
+            super::present::PresentControls {}
+            if history_open {
+                super::history::HistoryPanel {}
             }
             if moving {
                 div { class: "pick-hint", role: "status",
@@ -227,6 +298,41 @@ fn with_meta(html: &str, front_matter: &[(String, String)]) -> String {
             format!("{}{}{}", &html[..i + 5], card, &html[i + 5..])
         }
         _ => format!("{card}{html}"),
+    }
+}
+
+/// The linked document's start (or section), while the pointer rests on a link to it.
+#[component]
+fn LinkPreview() -> Element {
+    let app = use_context::<AppState>();
+    let Some(p) = app.preview.read().clone() else {
+        return rsx! {};
+    };
+    let style = if p.above {
+        format!(
+            "left: min({:.0}px, calc(100vw - 460px)); top: {:.0}px; transform: translateY(calc(-100% - 8px))",
+            p.x, p.y
+        )
+    } else {
+        format!(
+            "left: min({:.0}px, calc(100vw - 460px)); top: {:.0}px",
+            p.x,
+            p.y + 8.0
+        )
+    };
+    let hint = app.t(T::PreviewHint);
+    rsx! {
+        div { class: "link-preview", style, role: "tooltip",
+            div { class: "lp-head",
+                Icon { name: "file" }
+                span { class: "name", "{p.name}" }
+                if let Some(a) = p.anchor.as_ref() {
+                    span { class: "anchor", "# {a}" }
+                }
+            }
+            div { class: "markdown-body lp-body", dangerous_inner_html: "{p.html}" }
+            div { class: "lp-foot", "{hint}" }
+        }
     }
 }
 

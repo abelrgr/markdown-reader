@@ -7,6 +7,7 @@
 //! ammonia removes anything unsafe and rewrites image sources.
 
 use crate::i18n::{Lang, T};
+use crate::links::{WikiIndex, relative_href, split_target};
 use crate::localurl;
 use comrak::adapters::{
     CodefenceMeta, CodefenceRendererAdapter, SyntaxHighlightMeta, SyntaxHighlighterAdapter,
@@ -33,6 +34,8 @@ pub struct RenderOptions {
     /// URL prefix under which the app serves local files, without a trailing
     /// slash (for example `mdr://localhost/local`).
     pub local_url_prefix: String,
+    /// Documents `[[wikilinks]]` can name. Without it they all show as missing.
+    pub wiki: Option<Arc<WikiIndex>>,
 }
 
 impl Default for RenderOptions {
@@ -42,6 +45,7 @@ impl Default for RenderOptions {
             block_remote_images: false,
             lang: Lang::En,
             local_url_prefix: "mdr://localhost/local".into(),
+            wiki: None,
         }
     }
 }
@@ -51,6 +55,8 @@ pub struct TocEntry {
     pub level: u8,
     pub text: String,
     pub id: String,
+    /// Words in the section, up to the next heading.
+    pub words: usize,
 }
 
 /// What a note can be attached to.
@@ -151,6 +157,7 @@ pub fn comrak_options() -> Options<'static> {
     e.math_code = true;
     e.shortcodes = true;
     e.highlight = true;
+    e.wikilinks_title_after_pipe = true;
     e.header_id_prefix = Some(String::new());
     o.render.r#unsafe = true; // raw HTML is kept here and sanitized by ammonia afterwards
     o.render.tasklist_classes = true;
@@ -217,6 +224,9 @@ pub fn render(markdown: &str, opts: &RenderOptions) -> Rendered {
                     words += count_words(&cb.literal);
                 }
             }
+            NodeValue::WikiLink(link) => {
+                link.url = wiki_href(&link.url, opts);
+            }
             NodeValue::Alert(alert) if alert.title.is_none() => {
                 alert.title = Some(alert_title(alert.alert_type, opts.lang).to_string());
             }
@@ -241,10 +251,14 @@ pub fn render(markdown: &str, opts: &RenderOptions) -> Rendered {
             level,
             text: text.trim().to_string(),
             id,
+            words: 0,
         });
     }
     for (block, heading) in blocks.iter_mut().zip(&heading_of) {
         block.section = heading.and_then(|k| out.toc.get(k)).map(|e| e.id.clone());
+        if let Some(e) = heading.and_then(|k| out.toc.get_mut(k)) {
+            e.words += count_words(&block.text);
+        }
     }
     out.blocks = blocks;
     if let Some((_, t)) = out
@@ -268,10 +282,93 @@ pub fn render(markdown: &str, opts: &RenderOptions) -> Rendered {
     // Writing to a String cannot fail.
     let _ = format_html_with_plugins(root, &options, &mut raw, &plugins);
 
+    // Links to notes that do not exist lose their address and say so.
+    let raw = raw.replace(
+        &format!("href=\"{MISSING}"),
+        &format!(
+            "class=\"wikilink-missing\" title=\"{}\" data-missing=\"",
+            T::WikiMissing.get(opts.lang)
+        ),
+    );
     let blocked = Arc::new(AtomicUsize::new(0));
     out.html = sanitize(&raw, opts, blocked.clone());
     out.blocked_images = blocked.load(Ordering::Relaxed);
     out
+}
+
+/// Marks the address of a wikilink to a note that does not exist.
+const MISSING: &str = "mdr-missing:";
+
+/// The address a `[[wikilink]]` points to: the note's path relative to the document, and the
+/// heading's id.
+fn wiki_href(target: &str, opts: &RenderOptions) -> String {
+    let (name, heading) = split_target(target);
+    let anchor = heading
+        .map(|h| format!("#{}", Anchorizer::new().anchorize(h)))
+        .unwrap_or_default();
+    if name.is_empty() {
+        return anchor;
+    }
+    let dir = opts.base_dir.as_deref();
+    match (opts.wiki.as_ref().and_then(|w| w.resolve(name, dir)), dir) {
+        (Some(path), Some(dir)) => format!("{}{anchor}", relative_href(dir, path)),
+        _ => format!("{MISSING}{name}"),
+    }
+}
+
+/// A short part of a document for a link preview: the section under the heading `anchor`, or else
+/// the start of the document.
+pub fn excerpt(markdown: &str, anchor: Option<&str>) -> String {
+    const MAX_CHARS: usize = 900;
+    const MAX_LINES: usize = 40;
+    let r = render(markdown, &RenderOptions::default());
+    let line = |pos: &str, end: bool| -> usize {
+        let part = if end {
+            pos.split('-').nth(1)
+        } else {
+            pos.split('-').next()
+        };
+        part.and_then(|p| p.split(':').next())
+            .and_then(|l| l.parse().ok())
+            .unwrap_or(1)
+    };
+    let headings: Vec<&Block> = r
+        .blocks
+        .iter()
+        .filter(|b| b.kind == BlockKind::Heading)
+        .collect();
+    let lines: Vec<&str> = markdown.lines().collect();
+    let (start, mut end) = match anchor.and_then(|a| r.toc.iter().position(|e| e.id == a)) {
+        Some(k) if k < headings.len() => {
+            let level = r.toc[k].level;
+            let next = r.toc[k + 1..]
+                .iter()
+                .position(|e| e.level <= level)
+                .and_then(|d| headings.get(k + 1 + d));
+            let end = next.map(|b| line(&b.pos, false) - 1).unwrap_or(lines.len());
+            (line(&headings[k].pos, false), end)
+        }
+        _ => {
+            let mut chars = 0;
+            let mut end = lines.len();
+            for b in &r.blocks {
+                chars += b.text.len();
+                if chars > MAX_CHARS {
+                    end = line(&b.pos, true);
+                    break;
+                }
+            }
+            (
+                r.blocks.first().map(|b| line(&b.pos, false)).unwrap_or(1),
+                end,
+            )
+        }
+    };
+    end = end.min(start + MAX_LINES - 1).min(lines.len());
+    if start == 0 || start > end {
+        return String::new();
+    }
+    lines[start - 1..end].join("\n")
 }
 
 /// The blocks notes can be attached to, and for each the index (in the table of contents) of the
@@ -334,7 +431,15 @@ fn collect_blocks<'a>(root: &'a AstNode<'a>) -> (Vec<Block>, Vec<Option<usize>>)
                 (kind, cb.literal.clone())
             }
             NodeValue::MathBlock(mb) => (BlockKind::Math, mb.literal.clone()),
-            NodeValue::Table(_) => (BlockKind::Table, node.collect_text()),
+            NodeValue::Table(_) => {
+                // Cell by cell, or the cells' words run together.
+                let cells: Vec<String> = node
+                    .descendants()
+                    .filter(|c| matches!(c.data().value, NodeValue::TableCell))
+                    .map(|c| c.collect_text())
+                    .collect();
+                (BlockKind::Table, cells.join(" "))
+            }
             _ => continue,
         };
         if data.sourcepos.start.line == 0 {
@@ -835,10 +940,45 @@ mod tests {
             TocEntry {
                 level: 2,
                 text: "Section two".into(),
-                id: "section-two".into()
+                id: "section-two".into(),
+                words: 8,
             }
         );
         assert_eq!(out.title.as_deref(), Some("Résumé"));
+    }
+
+    #[test]
+    fn resolves_wikilinks() {
+        let d = tempfile::tempdir().unwrap();
+        let other = d.path().join("sub/brewing-methods.md");
+        let opts = RenderOptions {
+            base_dir: Some(d.path().to_path_buf()),
+            wiki: Some(Arc::new(WikiIndex::new(std::slice::from_ref(&other)))),
+            ..Default::default()
+        };
+        let out = render(
+            "See [[Brewing Methods#Pour over|pour-over]] and [[Decaf]].\n",
+            &opts,
+        );
+        assert!(
+            out.html
+                .contains("href=\"sub/brewing-methods.md#pour-over\" data-wikilink=\"true\""),
+            "{}",
+            out.html
+        );
+        assert!(out.html.contains("data-missing=\"Decaf\""), "{}", out.html);
+        assert!(out.html.contains("class=\"wikilink-missing\""));
+    }
+
+    #[test]
+    fn excerpts_a_section_or_the_start() {
+        let md = "# Title\n\nIntro.\n\n## One\n\nFirst.\n\n### Deeper\n\nStill one.\n\n## Two\n\nSecond.\n";
+        assert_eq!(
+            excerpt(md, Some("one")),
+            "## One\n\nFirst.\n\n### Deeper\n\nStill one.\n"
+        );
+        assert_eq!(excerpt(md, Some("two")), "## Two\n\nSecond.");
+        assert!(excerpt(md, None).starts_with("# Title"));
     }
 
     #[test]

@@ -20,6 +20,28 @@ A fast, safe desktop reader for Markdown files and folders, written entirely in 
   Each note keeps the document's SHA-256 and a fingerprint of its block: when the file changes,
   notes on unchanged blocks follow them, a note on edited text follows its quote, and the rest are
   marked for review ("still valid" or move) or listed as not placed — never deleted.
+- What changed since you last read a document: new, changed and removed blocks are marked (a
+  changed paragraph shows its words before and after), with marks beside the scroll bar, a
+  "only the changes" view and "mark as read". The same view compares the file with any version
+  from its git history (`Ctrl ⇧ H`).
+- Reading progress per document, kept on this computer: read, in progress (with the percentage) or
+  changed since you read it, in the folder tree (with filters) and as "continue reading" cards on
+  the start screen. Reopening a document goes back to where you left off. The table of contents
+  shows the minutes each section takes and ticks the sections already read.
+- Links between notes: `[[Note name]]`, `[[Note#Heading]]` and `[[Note|label]]` open the file of
+  that name in the folder; links to notes that do not exist are marked. Resting the pointer on a
+  link to another document previews it, footnotes open in place, and the Links panel lists the
+  notes that link here (backlinks) and the ones this note links to.
+- Task lists can be ticked from the reader (the tick is saved in the file, with undo); tables can
+  be sorted by any column and long tables filtered, without changing the file.
+- Search across all sticky notes, and export a document's notes as a Markdown summary or print
+  the document with each note in the margin beside its block.
+- Reading aids: a ruler that follows the pointer, dimming the rest of the page, a font for
+  dyslexia (OpenDyslexic, bundled) and wider spacing.
+- Read aloud with the system's voices (speech-dispatcher, offline), sentence by sentence with the
+  sentence highlighted, at several speeds (`Ctrl ⇧ S`).
+- Presentation mode: a document becomes full-screen slides, split at `---` lines (or at level-2
+  headings), with an overview of all slides (`Ctrl ⇧ Enter`; arrows to move, `O` for the overview).
 - `Ctrl K`: one box to open files and run commands. `Ctrl F`: find in the document.
 - Light, dark and system themes; paper, sepia and high-contrast reading surfaces; serif, sans or
   mono text; adjustable size, line height and column width; focus mode.
@@ -45,6 +67,9 @@ The app sends nothing over the network.
 | Zoom | `Ctrl +` / `Ctrl -` / `Ctrl 0` |
 | Toggle theme | `Ctrl ⇧ L` |
 | New sticky note | `Ctrl ⇧ N` |
+| Read aloud | `Ctrl ⇧ S` |
+| Present as slides | `Ctrl ⇧ Enter` |
+| File history (git) | `Ctrl ⇧ H` |
 | Print or PDF / export HTML | `Ctrl P` / `Ctrl E` |
 | Settings / shortcuts | `Ctrl ,` / `F1` |
 
@@ -77,17 +102,21 @@ A Debian package (binary, desktop entry, icon and `.md` file association) can be
 
 - `crates/mdr-core` — everything that does not need a window: Markdown rendering and sanitizing,
   highlighting, documents and encodings, folder tree, search, settings and session, fuzzy matching,
-  HTML export, English and Spanish strings. Fully unit-tested.
+  HTML export, sticky notes, block diffs, reading records, wikilinks and backlinks, task ticking,
+  git history, speech voices, English and Spanish strings. Fully unit-tested.
 - `crates/mdr-app` — the Dioxus desktop app: state, commands and shortcuts, file watching, the UI
   components and the asset handlers.
 - `assets/` — the stylesheet (`app.css`), the small DOM bridge (`bridge.js`), bundled fonts
-  (Inter, Literata, JetBrains Mono and STIX Two Math, all under the SIL Open Font License) and
+  (Inter, Literata, JetBrains Mono, STIX Two Math and OpenDyslexic, all under the SIL Open Font
+  License) and
   Mermaid (MIT).
-- `examples/` — sample documents covering every feature.
+- `examples/` — sample documents: `coffee-and-science` covers every Markdown feature and
+  `coffee-handbook` is a set of long linked notes (wikilinks, footnotes, task lists, big tables, a
+  slide deck) for trying the reading features.
 - `packaging/` — desktop entry and the app icon in every size (`packaging/icons`).
 
-Settings, session and recent files are stored as JSON in the user configuration folder
-(`~/.config/markdown-reader` on Linux).
+Settings, session, recent files, notes (`notes.json`) and reading records (`reads.json`) are stored
+as JSON in the user configuration folder (`~/.config/markdown-reader` on Linux).
 
 ## License
 

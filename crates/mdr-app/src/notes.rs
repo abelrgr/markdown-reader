@@ -251,6 +251,123 @@ impl AppState {
         }
     }
 
+    /// Opens a document and shows one of its notes.
+    pub fn open_note(mut self, path: PathBuf, id: u64) {
+        if !self.settings.peek().notes_visible {
+            self.update_settings(|s| s.notes_visible = true);
+        }
+        self.focus_mode.set(false);
+        let loaded = self
+            .tabs
+            .peek()
+            .iter()
+            .any(|t| t.path == path && t.loaded.is_some());
+        self.open(path, None);
+        if loaded {
+            self.send(BridgeCmd::ScrollToNote { id });
+        } else {
+            self.note_scroll.set(Some(id));
+        }
+    }
+
+    /// The active document's notes as Markdown: each under its section, with what it is about.
+    pub fn notes_markdown(&self, tab: &Tab) -> String {
+        let lang = self.lang();
+        let placed = self.placed_notes(tab);
+        let toc = tab
+            .loaded
+            .as_ref()
+            .map(|l| l.rendered.toc.clone())
+            .unwrap_or_default();
+        let title = tab
+            .loaded
+            .as_ref()
+            .and_then(|l| l.rendered.title.clone())
+            .unwrap_or_else(|| tab.name());
+        let mut out = format!(
+            "# {}\n\n{} · {}\n",
+            fill(T::NotesOn.get(lang), &[("title", &title)]),
+            tab.name(),
+            fill(T::NotesCount.get(lang), &[("n", &placed.len())])
+        );
+        let mut section: Option<Option<String>> = None;
+        for p in &placed {
+            let here = if p.placement.block().is_some() {
+                p.section.clone()
+            } else {
+                Some(String::from("\u{0}lost"))
+            };
+            if section.as_ref() != Some(&here) {
+                let heading = match here.as_deref() {
+                    Some("\u{0}lost") => T::NotesUnplaced.get(lang).to_string(),
+                    Some(id) => toc
+                        .iter()
+                        .find(|e| e.id == id)
+                        .map(|e| e.text.clone())
+                        .unwrap_or_default(),
+                    None => T::NotesBeforeFirst.get(lang).to_string(),
+                };
+                out.push_str(&format!("\n## {heading}\n"));
+                section = Some(here);
+            }
+            let about = p
+                .note
+                .quote
+                .as_ref()
+                .map(|q| q.exact.clone())
+                .or_else(|| p.note.block.as_ref().map(|b| b.excerpt.clone()))
+                .unwrap_or_default();
+            let num = if p.num > 0 {
+                format!("{}. ", p.num)
+            } else {
+                "- ".to_string()
+            };
+            out.push_str(&format!("\n{num}> {}\n", about.replace('\n', " ")));
+            let indent = " ".repeat(num.len());
+            for line in p.note.text.trim().lines() {
+                out.push_str(&format!("{indent}{line}\n"));
+            }
+        }
+        out
+    }
+
+    /// Saves the active document's notes as Markdown, asking where.
+    pub fn export_notes_markdown(self) {
+        let Some(tab) = self.active_tab() else { return };
+        let lang = self.lang();
+        let text = self.notes_markdown(&tab);
+        let name = notes_file_name(&tab.path);
+        let dir = tab.path.parent().map(|p| p.to_path_buf());
+        spawn_forever(async move {
+            let mut dialog = rfd::AsyncFileDialog::new()
+                .set_file_name(name)
+                .add_filter("Markdown", &["md"]);
+            if let Some(d) = dir {
+                dialog = dialog.set_directory(d);
+            }
+            let Some(target) = dialog.save_file().await else {
+                return;
+            };
+            let path = target.path().to_path_buf();
+            match std::fs::write(&path, text) {
+                Ok(()) => {
+                    let name = mdr_core::document::file_name(&path);
+                    self.toast(fill(T::Exported.get(lang), &[("name", &name)]), false);
+                }
+                Err(e) => self.toast(fill(T::ErrSave.get(lang), &[("detail", &e)]), true),
+            }
+        });
+    }
+
+    /// Prints (or saves as PDF) the document with its notes beside their blocks.
+    pub fn print_with_notes(mut self) {
+        self.focus_mode.set(false);
+        if !self.settings.peek().notes_visible {
+            self.update_settings(|s| s.notes_visible = true);
+        }
+        self.send(BridgeCmd::PrintNotes);
+    }
+
     /// Schedules a save once typing pauses.
     fn notes_changed(self) {
         DIRTY.store(true, Ordering::SeqCst);
@@ -281,4 +398,13 @@ impl AppState {
             self.toast(msg, true);
         }
     }
+}
+
+/// `roast.md` → `roast-notes.md`.
+pub fn notes_file_name(path: &Path) -> String {
+    let stem = path
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "document".into());
+    format!("{stem}-notes.md")
 }

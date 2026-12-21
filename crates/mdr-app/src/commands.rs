@@ -39,6 +39,11 @@ pub enum Cmd {
     Reveal,
     NewNote,
     ToggleNotes,
+    ExportNotes,
+    ReadAloud,
+    Present,
+    History,
+    SearchNotes,
     Quit,
 }
 
@@ -73,6 +78,9 @@ const SHORTCUTS: &[(&str, Cmd)] = &[
     ("f5", Cmd::Reload),
     ("mod+shift+l", Cmd::ToggleTheme),
     ("mod+shift+n", Cmd::NewNote),
+    ("mod+shift+s", Cmd::ReadAloud),
+    ("mod+shift+enter", Cmd::Present),
+    ("mod+shift+h", Cmd::History),
     ("mod+q", Cmd::Quit),
 ];
 
@@ -131,6 +139,10 @@ pub fn palette_commands(app: &AppState) -> Vec<(T, Cmd, T, Option<T>)> {
         v.extend([
             (T::GroupDocument, Cmd::NewNote, T::CmdNewNote, None),
             (T::GroupDocument, Cmd::ToggleNotes, T::CmdToggleNotes, None),
+            (T::GroupDocument, Cmd::ExportNotes, T::CmdExportNotes, None),
+            (T::GroupDocument, Cmd::ReadAloud, T::CmdReadAloud, None),
+            (T::GroupDocument, Cmd::Present, T::CmdPresent, None),
+            (T::GroupDocument, Cmd::History, T::CmdHistory, None),
             (T::GroupDocument, Cmd::Find, T::FindInDocument, None),
             (T::GroupDocument, Cmd::ExportHtml, T::CmdExportHtml, None),
             (T::GroupDocument, Cmd::Print, T::CmdPrint, None),
@@ -141,6 +153,7 @@ pub fn palette_commands(app: &AppState) -> Vec<(T, Cmd, T, Option<T>)> {
         ]);
     }
     v.extend([
+        (T::GroupView, Cmd::SearchNotes, T::CmdSearchNotes, None),
         (T::GroupView, Cmd::Settings, T::Settings, None),
         (T::GroupView, Cmd::Shortcuts, T::CmdShortcuts, None),
         (T::GroupView, Cmd::Quit, T::CmdQuit, None),
@@ -229,9 +242,28 @@ pub fn run(mut app: AppState, cmd: Cmd) {
         }
         Cmd::NewNote if has_doc => app.new_note_here(),
         Cmd::ToggleNotes if has_doc => app.toggle_notes(),
+        Cmd::ReadAloud if has_doc => app.toggle_read_aloud(),
+        Cmd::History if has_doc => app.toggle_history(),
+        Cmd::Present if has_doc => {
+            if app.present.peek().is_some() {
+                app.stop_present();
+            } else {
+                app.focus_mode.set(false);
+                app.start_present();
+            }
+        }
+        Cmd::ExportNotes if has_doc => app.overlay.set(Overlay::ExportNotes),
+        Cmd::SearchNotes => {
+            app.overlay.set(Overlay::None);
+            app.focus_mode.set(false);
+            app.update_settings(|s| s.sidebar_visible = true);
+            app.search_scope.set(crate::state::SearchScope::Notes);
+            app.panel.set(Panel::Search);
+        }
         Cmd::Quit => {
             app.save_session();
             app.save_notes_now();
+            app.save_reads_now();
             dioxus::desktop::window().close();
         }
         _ => {}

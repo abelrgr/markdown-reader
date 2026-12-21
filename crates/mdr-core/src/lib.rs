@@ -1,15 +1,21 @@
 //! Core of Markdown Reader: everything that does not need a window.
 
+pub mod diff;
 pub mod document;
 pub mod export;
 pub mod fuzzy;
 pub mod highlight;
+pub mod history;
 pub mod i18n;
+pub mod links;
 pub mod localurl;
 pub mod notes;
+pub mod reads;
 pub mod render;
 pub mod search;
 pub mod settings;
+pub mod speech;
+pub mod tasks;
 pub mod tree;
 
 pub use i18n::{Lang, T};

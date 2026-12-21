@@ -13,12 +13,17 @@ Desktop Markdown reader written in Rust with Dioxus 0.7 (desktop renderer, syste
 
 - `crates/mdr-core` — logic with no UI: `render` (comrak → AST rewrites → HTML → ammonia), `highlight`
   (syntect, CSS classes `hl-*`), `document`, `tree`, `search`, `settings`, `i18n`, `fuzzy`, `export`,
-  `localurl`, `notes` (sticky notes on blocks: fingerprints, `place`, `reconcile`; stored in
-  `notes.json`). Blocks are the elements the HTML marks with `data-sourcepos` (`Rendered::blocks`).
+  `localurl`, `notes` (sticky notes on blocks: fingerprints, `place`, `reconcile`, `search`; stored in
+  `notes.json`), `diff` (block and word diffs), `reads` (reading progress and the last-read
+  version, in `reads.json`), `links` (wikilink index, backlinks), `tasks` (ticking `- [ ]` in the
+  file), `history` (`git log`/`git show`), `speech` (`spd-say` voices). Blocks are the elements the
+  HTML marks with `data-sourcepos` (`Rendered::blocks`).
 - `crates/mdr-app` — `state.rs` (signals and actions), `commands.rs` (every command and shortcut),
   `bridge.rs` + `assets/bridge.js` (DOM-only work: links, scroll, find highlights, Mermaid, placing
   notes beside their blocks, pins, the "+" and selection bar that add notes),
-  `watch.rs` (notify), `notes.rs` (placing notes, note actions, debounced saving), `system_theme.rs`,
+  `watch.rs` (notify), `notes.rs` (placing notes, note actions, export, debounced saving),
+  `reading.rs` (changes since the last read, progress, link index), `links.rs` (link previews),
+  `edit.rs` (task ticks), `speech.rs` (read aloud), `history.rs` (git compare), `system_theme.rs`,
   `assets.rs` (embedded files, `/app/*` and `/local/*` handlers), `ui/`.
 - `assets/app.css` — every style; design tokens are CSS variables on `.app`.
 

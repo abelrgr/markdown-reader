@@ -13,7 +13,7 @@ await (async () => {
   const HANDLED = new Set([
     'mod+k', 'mod+shift+p', 'mod+o', 'mod+shift+o', 'mod+f', 'mod+shift+f', 'mod+w', 'mod+tab', 'mod+shift+tab',
     'mod+pagedown', 'mod+pageup', 'mod+b', 'f11', 'mod+p', 'mod+e', 'mod+,', 'mod+=', 'mod++',
-    'mod+-', 'mod+0', 'mod+r', 'f5', 'mod+q', 'f1', 'mod+shift+l', 'mod+shift+n', 'f3', 'shift+f3', 'mod+g', 'mod+shift+g',
+    'mod+-', 'mod+0', 'mod+r', 'f5', 'mod+q', 'f1', 'mod+shift+l', 'mod+shift+n', 'mod+shift+s', 'mod+shift+enter', 'mod+shift+h', 'f3', 'shift+f3', 'mod+g', 'mod+shift+g',
   ]);
 
   const scheme = matchMedia('(prefers-color-scheme: dark)');
@@ -45,6 +45,7 @@ await (async () => {
 
   document.addEventListener('click', (e) => {
     if (document.body.classList.contains('picking')) return;
+    if (e.target.closest('.link-preview')) { e.preventDefault(); return; }
     const copy = e.target.closest('.copy-code');
     if (copy) {
       e.preventDefault();
@@ -203,7 +204,7 @@ await (async () => {
         const q = query.toLocaleLowerCase();
         const walker = document.createTreeWalker(art, NodeFilter.SHOW_TEXT);
         for (let n = walker.nextNode(); n; n = walker.nextNode()) {
-          if (n.parentElement && n.parentElement.closest('.copy-code, figcaption')) continue;
+          if (n.parentElement && n.parentElement.closest('.copy-code, figcaption, .chg-box, .chg-removed, .tbl-tools')) continue;
           const text = n.nodeValue.toLocaleLowerCase();
           let i = text.indexOf(q);
           while (i !== -1) {
@@ -517,6 +518,456 @@ await (async () => {
     if (btn) btn.hidden = true;
   };
 
+  // Changes since the last read (or since a version from history). Rust sends the changed blocks;
+  // this marks them, writes what changed blocks said before, shows removed blocks on request and
+  // draws the marks beside the scroll bar.
+  let changeMarks = [];
+  let changeIdx = -1;
+  const el = (tag, cls, text) => {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  };
+  const clearChanges = () => {
+    const art = article();
+    if (art) {
+      art.querySelectorAll('.chg-box, .chg-removed').forEach((e) => e.remove());
+      art.querySelectorAll('.chg, .chg-dim').forEach((e) => {
+        e.classList.remove('chg', 'chg-added', 'chg-changed', 'chg-dim', 'chg-flash');
+        delete e.dataset.chgLabel;
+      });
+      art.classList.remove('only-changes');
+    }
+    const rail = document.querySelector('.chg-rail');
+    if (rail) rail.textContent = '';
+    changeMarks = [];
+    changeIdx = -1;
+  };
+  // A box placed after (or before) a block; inside lists it is a list item.
+  const boxFor = (block, cls) => (block && block.tagName === 'LI' ? el('li', cls) : el('div', cls));
+  const applyChanges = (items, labels, only) => {
+    clearChanges();
+    const art = article();
+    if (!art || !items || !items.length) { drawRail(); return; }
+    for (const ch of items) {
+      const block = ch.pos ? blockEl(ch.pos) : null;
+      if (ch.kind === 'removed') {
+        const box = boxFor(block, 'chg-removed');
+        const head = el('button', 'chg-head');
+        head.type = 'button';
+        head.append(el('span', 'chg-pill', labels.removed.replace('{n}', ch.removed.length)), el('span', 'chg-toggle', labels.show));
+        const body = el('div', 'chg-old');
+        body.hidden = true;
+        for (const t of ch.removed) body.append(el('p', '', t));
+        head.addEventListener('click', () => {
+          body.hidden = !body.hidden;
+          head.querySelector('.chg-toggle').textContent = body.hidden ? labels.show : labels.hide;
+        });
+        box.append(head, body);
+        if (block) block.before(box); else art.append(box);
+        changeMarks.push(box);
+        continue;
+      }
+      if (!block) continue;
+      block.classList.add('chg', ch.kind === 'added' ? 'chg-added' : 'chg-changed');
+      block.dataset.chgLabel = ch.kind === 'added' ? labels.added : labels.changed;
+      if (ch.kind === 'changed' && ch.segs && ch.segs.length) {
+        const box = boxFor(block, 'chg-box');
+        const head = el('button', 'chg-head');
+        head.type = 'button';
+        head.append(el('span', 'chg-pill', labels.changed), el('span', 'chg-toggle', labels.before));
+        const body = el('p', 'chg-diff');
+        body.hidden = true;
+        ch.segs.forEach((s, i) => {
+          if (i) body.append(' ');
+          body.append(s.op === 'same' ? document.createTextNode(s.text) : el(s.op === 'del' ? 'del' : 'ins', '', s.text));
+        });
+        head.addEventListener('click', () => { body.hidden = !body.hidden; });
+        box.append(head, body);
+        block.after(box);
+      }
+      changeMarks.push(block);
+    }
+    if (only) {
+      art.classList.add('only-changes');
+      for (const pos of blockSet) {
+        const b = blockEl(pos);
+        if (b && !b.classList.contains('chg') && !b.querySelector('.chg')) b.classList.add('chg-dim');
+      }
+    }
+    changeMarks.sort((a, b) => (a.compareDocumentPosition(b) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+    drawRail();
+  };
+  const drawRail = () => {
+    const rail = document.querySelector('.chg-rail');
+    const s = scroller();
+    if (!rail || !s) return;
+    rail.textContent = '';
+    const total = s.scrollHeight || 1;
+    const base = s.getBoundingClientRect().top - s.scrollTop;
+    changeMarks.forEach((m, i) => {
+      const r = m.getBoundingClientRect();
+      const tick = el('span', 'tick ' + (m.classList.contains('chg-added') ? 'added' : m.classList.contains('chg-changed') ? 'changed' : 'removed'));
+      tick.style.top = ((r.top - base) / total * 100).toFixed(2) + '%';
+      tick.dataset.i = i;
+      rail.append(tick);
+    });
+  };
+  const goChange = (i) => {
+    if (!changeMarks.length) return;
+    changeIdx = (i + changeMarks.length) % changeMarks.length;
+    const m = changeMarks[changeIdx];
+    m.scrollIntoView({ block: 'center' });
+    m.classList.add('chg-flash');
+    setTimeout(() => m.classList.remove('chg-flash'), 1200);
+    send({ type: 'change', current: changeIdx + 1 });
+  };
+  document.addEventListener('click', (e) => {
+    const t = e.target.closest && e.target.closest('.chg-rail .tick');
+    if (t) goChange(Number(t.dataset.i));
+  });
+  new ResizeObserver(() => drawRail()).observe(document.body);
+
+  // Previews of linked documents (Rust renders them) and footnotes (copied from the page).
+  let pvTimer = 0;
+  let pvHref = null;
+  const isDocLink = (href) => {
+    if (!href || href.startsWith('#') || /^[a-z][a-z0-9+.-]*:/i.test(href)) return false;
+    let path = href.split('#')[0].split('?')[0];
+    try { path = decodeURIComponent(path); } catch (_) { /* keep it encoded */ }
+    return /\.(md|markdown|mdown|mkd)$/i.test(path);
+  };
+  const hidePreview = () => {
+    clearTimeout(pvTimer);
+    if (pvHref !== null) { pvHref = null; send({ type: 'preview', href: null }); }
+  };
+  let fnPop = null;
+  const hideFootnote = () => { if (fnPop) { fnPop.remove(); fnPop = null; } };
+  const showFootnote = (a) => {
+    const id = decodeURIComponent((a.getAttribute('href') || '').slice(1));
+    const li = id && document.getElementById(id);
+    if (!li) return;
+    hideFootnote();
+    fnPop = el('div', 'fn-pop markdown-body');
+    const copy = li.cloneNode(true);
+    copy.querySelectorAll('[data-footnote-backref], .footnote-backref').forEach((b) => b.remove());
+    copy.removeAttribute('id');
+    copy.querySelectorAll('[id]').forEach((n) => n.removeAttribute('id'));
+    fnPop.append(...copy.childNodes);
+    // Inside the app, where the colour variables are defined.
+    (document.querySelector('.app') || document.body).append(fnPop);
+    const r = a.getBoundingClientRect();
+    const w = fnPop.offsetWidth;
+    fnPop.style.left = Math.max(8, Math.min(r.left - 20, innerWidth - w - 16)) + 'px';
+    const below = r.bottom + 8 + fnPop.offsetHeight < innerHeight;
+    fnPop.style.top = (below ? r.bottom + 8 : r.top - fnPop.offsetHeight - 8) + 'px';
+  };
+  document.addEventListener('mouseover', (e) => {
+    if (!e.target.closest) return;
+    if (e.target.closest('.link-preview, .fn-pop')) { clearTimeout(pvTimer); return; }
+    const a = e.target.closest('.scroller .markdown-body a[href]');
+    const href = a ? a.getAttribute('href') : null;
+    clearTimeout(pvTimer);
+    if (a && a.closest('.footnote-ref, sup') && href && href.startsWith('#')) {
+      pvTimer = setTimeout(() => showFootnote(a), 250);
+      return;
+    }
+    if (a && isDocLink(href) && !document.body.classList.contains('picking')) {
+      if (href === pvHref) return;
+      pvTimer = setTimeout(() => {
+        hideFootnote();
+        pvHref = href;
+        const r = a.getBoundingClientRect();
+        const above = r.bottom > innerHeight * 0.62;
+        send({ type: 'preview', href, x: r.left, y: above ? r.top : r.bottom, above });
+      }, 380);
+      return;
+    }
+    if (pvHref !== null || fnPop) {
+      pvTimer = setTimeout(() => { hidePreview(); hideFootnote(); }, 280);
+    }
+  });
+  document.addEventListener('scroll', () => { hidePreview(); hideFootnote(); }, true);
+  document.addEventListener('mousedown', (e) => {
+    if (!(e.target.closest && e.target.closest('.fn-pop'))) hideFootnote();
+    if (e.target.closest && e.target.closest('.link-preview')) {
+      const href = pvHref;
+      hidePreview();
+      if (href) send({ type: 'link', href, new_tab: e.ctrlKey || e.metaKey });
+      e.preventDefault();
+    } else {
+      hidePreview();
+    }
+  }, true);
+
+  // Task list items: Rust writes the tick to the file and the document reloads.
+  const setupTasks = (on) => {
+    const art = article();
+    if (!art) return;
+    art.querySelectorAll('li input[type="checkbox"]').forEach((i) => {
+      i.disabled = !on;
+      i.classList.toggle('task-live', on);
+    });
+  };
+  document.addEventListener('change', (e) => {
+    const i = e.target;
+    if (!i.classList || !i.classList.contains('task-live')) return;
+    const li = i.closest('li[data-sourcepos]');
+    if (li) send({ type: 'task', pos: li.dataset.sourcepos, checked: i.checked });
+  }, true);
+
+  // Tables: sorting by a column and filtering rows change only what is shown, never the file.
+  const cellValue = (td) => {
+    const t = (td ? td.textContent : '').trim();
+    if (/^\d{4}-\d{2}-\d{2}/.test(t)) return { n: Date.parse(t.slice(0, 10)) };
+    const time = t.match(/^(\d{1,2}):(\d{2})(?::(\d{2}))?$/);
+    if (time) return { n: time[3] ? +time[1] * 3600 + +time[2] * 60 + +time[3] : +time[1] * 60 + +time[2] };
+    const m = t.replace(/[\s\u00a0]/g, '').replace(/,(?=\d{3}(?!\d))/g, '').match(/^[^\d\-+.]{0,2}([-+]?\d+(?:[.,]\d+)?)/);
+    if (m) return { n: parseFloat(m[1].replace(',', '.')) };
+    return { s: t.toLocaleLowerCase() };
+  };
+  const compare = (a, b) => {
+    if (a.n !== undefined && b.n !== undefined) return a.n - b.n;
+    if (a.n !== undefined) return -1;
+    if (b.n !== undefined) return 1;
+    return a.s.localeCompare(b.s);
+  };
+  const setupTables = (labels) => {
+    const art = article();
+    if (!art || !labels) return;
+    for (const table of art.querySelectorAll('table')) {
+      const body = table.tBodies[0];
+      const rows = body ? [...body.rows] : [];
+      if (rows.length < 2 || table.dataset.tools) continue;
+      table.dataset.tools = '1';
+      rows.forEach((r, i) => { r.dataset.order = i; });
+      const heads = table.tHead ? [...table.tHead.rows[0].cells] : [];
+      heads.forEach((th, col) => {
+        th.classList.add('sortable');
+        th.tabIndex = 0;
+        th.title = labels.sort;
+        th.setAttribute('aria-sort', 'none');
+        const sort = () => {
+          const next = { none: 'ascending', ascending: 'descending', descending: 'none' }[th.getAttribute('aria-sort')] || 'ascending';
+          heads.forEach((h) => h.setAttribute('aria-sort', 'none'));
+          th.setAttribute('aria-sort', next);
+          const list = [...body.rows];
+          if (next === 'none') list.sort((a, b) => a.dataset.order - b.dataset.order);
+          else {
+            const dir = next === 'ascending' ? 1 : -1;
+            list.sort((a, b) => dir * compare(cellValue(a.cells[col]), cellValue(b.cells[col])) || a.dataset.order - b.dataset.order);
+          }
+          body.append(...list);
+        };
+        th.addEventListener('click', sort);
+        th.addEventListener('keydown', (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); sort(); } });
+      });
+      if (rows.length < 8) continue;
+      const tools = el('div', 'tbl-tools');
+      const input = el('input');
+      input.type = 'search';
+      input.placeholder = labels.filter;
+      input.setAttribute('aria-label', labels.filter);
+      input.spellcheck = false;
+      const count = el('span', 'tbl-count');
+      const update = () => {
+        const q = input.value.trim().toLocaleLowerCase();
+        let shown = 0;
+        for (const r of body.rows) {
+          const hit = !q || r.textContent.toLocaleLowerCase().includes(q);
+          r.hidden = !hit;
+          if (hit) shown++;
+        }
+        count.textContent = q ? labels.rows.replace('{n}', shown).replace('{total}', body.rows.length) : '';
+      };
+      input.addEventListener('input', update);
+      tools.append(input, count);
+      table.before(tools);
+    }
+  };
+
+  // Reading ruler: follows the pointer over the document.
+  document.addEventListener('mousemove', (e) => {
+    const layer = document.querySelector('.main .ruler-layer');
+    if (!layer) return;
+    const s = scroller();
+    if (!s || !e.target.closest || !e.target.closest('.scroller')) return;
+    const clip = layer.parentElement;
+    clip.style.top = s.offsetTop + 'px';
+    const box = clip.getBoundingClientRect();
+    layer.style.setProperty('--ruler-y', Math.round(e.clientY - box.top) + 'px');
+    layer.classList.add('on');
+  });
+
+  // Reading aloud: the document as sentences, each a range on the page.
+  let speakRanges = [];
+  const sentenceRanges = () => {
+    const art = article();
+    const out = [];
+    let start = -1;
+    if (!art) return { out, start };
+    const s = scroller();
+    const top = s ? s.getBoundingClientRect().top + 24 : 0;
+    const seg = window.Intl && Intl.Segmenter ? new Intl.Segmenter(document.documentElement.lang || undefined, { granularity: 'sentence' }) : null;
+    const blocks = [...art.querySelectorAll('h1, h2, h3, h4, h5, h6, p, li, dt, dd')]
+      .filter((b) => !b.closest('pre, table, figure, .meta-card, .chg-box, .chg-removed, .tbl-tools, .footnotes, .print-note'));
+    for (const b of blocks) {
+      // The block's own text: nested lists and paragraphs are blocks of their own.
+      const nodes = [];
+      let text = '';
+      const walker = document.createTreeWalker(b, NodeFilter.SHOW_TEXT, {
+        acceptNode: (n) => {
+          const p = n.parentElement;
+          if (!p) return NodeFilter.FILTER_REJECT;
+          const inner = p.closest('ul, ol, p, li, pre, .copy-code, math, .katex, sup.footnote-ref');
+          if (inner && inner !== b && b.contains(inner)) return NodeFilter.FILTER_REJECT;
+          if (p.closest('math')) return NodeFilter.FILTER_REJECT;
+          return NodeFilter.FILTER_ACCEPT;
+        },
+      });
+      for (let n = walker.nextNode(); n; n = walker.nextNode()) { nodes.push([n, text.length]); text += n.nodeValue; }
+      if (!/\p{L}/u.test(text)) continue;
+      const point = (offset) => {
+        for (let k = nodes.length - 1; k >= 0; k--) if (nodes[k][1] <= offset) return [nodes[k][0], Math.min(offset - nodes[k][1], nodes[k][0].nodeValue.length)];
+        return null;
+      };
+      const parts = seg ? [...seg.segment(text)].map((x) => [x.index, x.segment]) : (text.match(/[^.!?]+[.!?]*\s*/g) || [text]).reduce((acc, p) => { acc.push([acc.length ? acc[acc.length - 1][0] + acc[acc.length - 1][1].length : 0, p]); return acc; }, []);
+      for (const [i, part] of parts) {
+        const t = part.trim();
+        if (!/\p{L}/u.test(t)) continue;
+        const lead = part.length - part.trimStart().length;
+        const a = point(i + lead);
+        const z = point(i + lead + t.length);
+        if (!a || !z) continue;
+        const r = new Range();
+        r.setStart(a[0], a[1]);
+        r.setEnd(z[0], z[1]);
+        if (start < 0 && b.getBoundingClientRect().bottom > top) start = out.length;
+        out.push({ range: r, text: t.replace(/\s+/g, ' ').replace(/^[-–—•*]+\s*/, '') });
+      }
+    }
+    return { out, start: Math.max(0, start) };
+  };
+  const speakAt = (i) => {
+    if (!(window.CSS && CSS.highlights && window.Highlight)) return;
+    const r = speakRanges[i];
+    if (!r) { CSS.highlights.delete('mdr-speak'); repaintFind(); return; }
+    CSS.highlights.set('mdr-speak', new Highlight(r));
+    repaintFind();
+    const rect = r.getBoundingClientRect();
+    const s = scroller();
+    if (s) {
+      const box = s.getBoundingClientRect();
+      if (rect.top < box.top + 40 || rect.bottom > box.bottom - 120) {
+        s.scrollBy({ top: rect.top - box.top - box.height * 0.35, behavior: 'smooth' });
+      }
+    }
+  };
+
+  // Presentation: the article's top-level elements are grouped into slides at each top-level
+  // `---` (or, without any, before each level-1 or level-2 heading), one shown at a time.
+  let presenting = false;
+  let slideAt = 0;
+  let overview = false;
+  const slides = () => [...document.querySelectorAll('.scroller .markdown-body > section.slide')];
+  const reportSlide = () => send({ type: 'slide', at: slideAt, count: slides().length, overview });
+  const showSlide = (i) => {
+    const all = slides();
+    if (!all.length) return;
+    slideAt = Math.max(0, Math.min(all.length - 1, i));
+    all.forEach((s, k) => s.classList.toggle('cur', k === slideAt));
+    const s = scroller();
+    if (s && !overview) s.scrollTop = 0;
+    if (overview) all[slideAt].scrollIntoView({ block: 'nearest' });
+    reportSlide();
+  };
+  const enterPresent = (at) => {
+    const art = article();
+    if (!art) return;
+    leavePresent(false);
+    const kids = [...art.children];
+    const hasRule = kids.some((k) => k.tagName === 'HR');
+    const groups = [[]];
+    for (const k of kids) {
+      if (hasRule && k.tagName === 'HR') { groups.push([]); continue; }
+      if (!hasRule && /^H[12]$/.test(k.tagName) && groups[groups.length - 1].some((x) => !x.classList.contains('meta-card'))) groups.push([]);
+      groups[groups.length - 1].push(k);
+    }
+    for (const g of groups) {
+      if (!g.length || g.every((k) => k.tagName === 'SECTION' && k.classList.contains('footnotes'))) {
+        const made = art.querySelectorAll(':scope > section.slide');
+        if (g.length && made.length) made[made.length - 1].append(...g);
+        continue;
+      }
+      const sec = el('section', 'slide');
+      g[0].before(sec);
+      sec.append(...g);
+      sec.addEventListener('click', () => { if (overview) { overview = false; document.body.classList.remove('slide-overview'); showSlide(slides().indexOf(sec)); } });
+    }
+    art.querySelectorAll(':scope > hr').forEach((h) => { h.hidden = true; });
+    presenting = true;
+    document.body.classList.add('presenting');
+    showSlide(at || 0);
+  };
+  const leavePresent = (report) => {
+    const art = article();
+    if (art) {
+      for (const sec of art.querySelectorAll(':scope > section.slide')) sec.replaceWith(...sec.childNodes);
+      art.querySelectorAll(':scope > hr[hidden]').forEach((h) => { h.hidden = false; });
+    }
+    presenting = false;
+    overview = false;
+    document.body.classList.remove('presenting', 'slide-overview');
+    if (report) queueLayout();
+  };
+  const setOverview = (on) => {
+    overview = on;
+    document.body.classList.toggle('slide-overview', on);
+    showSlide(slideAt);
+  };
+  document.addEventListener('keydown', (e) => {
+    if (!presenting || e.ctrlKey || e.metaKey || e.altKey) return;
+    const k = e.key;
+    let step = 0;
+    if (k === 'ArrowRight' || k === 'ArrowDown' || k === 'PageDown' || k === ' ' || k === 'Enter') step = 1;
+    else if (k === 'ArrowLeft' || k === 'ArrowUp' || k === 'PageUp' || k === 'Backspace') step = -1;
+    else if (k === 'Home') { e.preventDefault(); showSlide(0); return; }
+    else if (k === 'End') { e.preventDefault(); showSlide(slides().length - 1); return; }
+    else if (k === 'o' || k === 'O') { e.preventDefault(); setOverview(!overview); return; }
+    if (!step) return;
+    e.preventDefault();
+    e.stopPropagation();
+    showSlide(slideAt + step);
+  }, true);
+
+  // Printing with notes: a copy of each note floats in the margin beside its block.
+  const printNotesDone = () => {
+    document.querySelectorAll('.print-note').forEach((e) => e.remove());
+    document.body.classList.remove('print-notes');
+  };
+  const printNotes = () => {
+    printNotesDone();
+    const art = article();
+    const margin = document.querySelector('.scroller .notes-margin');
+    if (art && margin) {
+      for (const n of margin.querySelectorAll('.anote')) {
+        const box = el('aside', 'print-note note-' + (n.dataset.color || 'yellow'));
+        const label = n.querySelector('.anote-label');
+        const num = n.dataset.num && n.dataset.num !== '0' ? n.dataset.num + ' · ' : '';
+        box.append(el('b', '', num + (label ? label.textContent : '')));
+        const text = n.querySelector('textarea');
+        box.append(el('p', '', text ? text.value : ''));
+        const b = blockEl(n.dataset.pos);
+        if (b && b.tagName !== 'LI') b.before(box);
+        else if (b) b.prepend(box);
+        else art.append(box);
+      }
+    }
+    document.body.classList.add('print-notes');
+  };
+  addEventListener('afterprint', printNotesDone);
+
   const afterPaint = () => new Promise((r) => requestAnimationFrame(() => requestAnimationFrame(r)));
 
   for (;;) {
@@ -540,6 +991,9 @@ await (async () => {
         if (findQuery) runFind(findQuery, 0);
         if (msg.mermaid) runMermaid(isDark());
         blockSet = new Set(msg.blocks || []);
+        setupTasks(!!msg.tasks);
+        setupTables(msg.table_labels);
+        if (presenting) enterPresent(slideAt);
         observeLayout();
         break;
       }
@@ -564,11 +1018,45 @@ await (async () => {
         const copy = art ? art.cloneNode(true) : null;
         if (copy) {
           copy.querySelectorAll('[data-noted]').forEach((el) => el.removeAttribute('data-noted'));
+          copy.querySelectorAll('.chg-box, .chg-removed, .tbl-tools').forEach((el) => el.remove());
+          copy.querySelectorAll(':scope > section.slide').forEach((s) => s.replaceWith(...s.childNodes));
+          copy.querySelectorAll('tr[hidden]').forEach((el) => el.removeAttribute('hidden'));
+          copy.querySelectorAll('[data-chg-label]').forEach((el) => el.removeAttribute('data-chg-label'));
+          copy.querySelectorAll('.chg, .chg-dim').forEach((el) => el.classList.remove('chg', 'chg-added', 'chg-changed', 'chg-dim', 'chg-flash'));
+          copy.classList.remove('only-changes');
           copy.querySelectorAll('.note-target, .note-flash, .pick-target').forEach((el) => el.classList.remove('note-target', 'note-flash', 'pick-target'));
         }
         send({ type: 'html', html: copy ? copy.innerHTML : '' });
         break;
       }
+      case 'changes': {
+        await afterPaint();
+        applyChanges(msg.items || [], msg.labels || {}, !!msg.only);
+        queueLayout();
+        break;
+      }
+      case 'present':
+        await afterPaint();
+        if (msg.on) enterPresent(0); else leavePresent(true);
+        break;
+      case 'slide': if (presenting) showSlide(msg.to != null ? msg.to : slideAt + msg.step); break;
+      case 'overview': if (presenting) setOverview(!!msg.on); break;
+      case 'speechCollect': {
+        const { out, start } = sentenceRanges();
+        speakRanges = out.map((x) => x.range);
+        send({ type: 'sentences', texts: out.map((x) => x.text), start });
+        break;
+      }
+      case 'speak': speakAt(msg.index); break;
+      case 'printNotes':
+        await afterPaint();
+        await afterPaint();
+        printNotes();
+        await afterPaint();
+        send({ type: 'printReady' });
+        break;
+      case 'printDone': printNotesDone(); break;
+      case 'changeStep': goChange(changeIdx < 0 ? (msg.step > 0 ? 0 : -1) : changeIdx + msg.step); break;
       case 'print': window.print(); break;
       default: break;
     }
