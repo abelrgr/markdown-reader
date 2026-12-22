@@ -7,7 +7,7 @@ use dioxus::core::spawn_forever;
 use dioxus::prelude::*;
 use mdr_core::speech::Voice;
 use mdr_core::{Lang, T};
-use std::process::{Child, Command, Stdio};
+use std::process::{Child, Stdio};
 use std::rc::Rc;
 use std::sync::Mutex;
 use std::sync::atomic::{AtomicU64, Ordering};
@@ -35,30 +35,29 @@ fn stop_child() {
         let _ = child.kill();
         let _ = child.wait();
     }
-    let _ = Command::new("spd-say")
-        .arg("-C")
-        .stdout(Stdio::null())
-        .stderr(Stdio::null())
-        .status();
+    mdr_core::speech::cancel();
 }
 
 /// Speaks one sentence and waits until it is done (or stopped).
 fn say(text: &str, lang: Lang, speed: f32, voice: Option<&str>) -> bool {
-    let mut cmd = Command::new("spd-say");
-    cmd.arg("-w")
-        .arg("-r")
-        .arg(mdr_core::speech::rate(speed).to_string())
-        .arg("-l")
-        .arg(lang.code())
+    let mdr_core::speech::Utterance { mut command, stdin } =
+        mdr_core::speech::utterance(text, lang, speed, voice);
+    command
         .stdout(Stdio::null())
-        .stderr(Stdio::null());
-    if let Some(v) = voice {
-        cmd.arg("-y").arg(v);
-    }
-    cmd.arg("--").arg(text);
-    let Ok(child) = cmd.spawn() else {
+        .stderr(Stdio::null())
+        .stdin(if stdin.is_some() {
+            Stdio::piped()
+        } else {
+            Stdio::null()
+        });
+    let Ok(mut child) = command.spawn() else {
         return false;
     };
+    if let (Some(text), Some(mut pipe)) = (stdin, child.stdin.take()) {
+        use std::io::Write;
+        let _ = pipe.write_all(text.as_bytes());
+        // Dropping the pipe ends the input, so the program starts speaking.
+    }
     let id = child.id();
     if let Ok(mut c) = CHILD.lock() {
         *c = Some(child);

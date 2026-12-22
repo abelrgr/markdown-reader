@@ -179,7 +179,8 @@ pub fn Welcome() -> Element {
 }
 
 pub(super) fn when(opened_at: u64, lang: Lang) -> String {
-    let days = now().saturating_sub(opened_at) / 86_400;
+    let days =
+        (mdr_core::settings::local_day(now()) - mdr_core::settings::local_day(opened_at)).max(0);
     match days {
         0 => T::Today.get(lang).to_string(),
         1 => T::Yesterday.get(lang).to_string(),

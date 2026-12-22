@@ -228,13 +228,13 @@ impl Review {
 
     /// How many cards come due on each of the next `days` days (today first).
     pub fn upcoming(&self, decks: &[(PathBuf, Vec<Card>)], now: u64, days: usize) -> Vec<usize> {
-        let today = now / DAY;
+        let today = crate::settings::local_day(now);
         let mut v = vec![0; days];
         for (p, cards) in decks {
             for c in cards {
                 let d = self
                     .state(p, &c.id)
-                    .map(|s| (s.due / DAY).max(today))
+                    .map(|s| crate::settings::local_day(s.due).max(today))
                     .unwrap_or(today);
                 if let Some(slot) = v.get_mut((d - today) as usize) {
                     *slot += 1;

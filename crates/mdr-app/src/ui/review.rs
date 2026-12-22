@@ -65,7 +65,8 @@ pub fn ReviewView() -> Element {
     let max_up = upcoming.iter().copied().max().unwrap_or(1).max(1);
     let lang = app.lang();
     let days: Vec<&str> = T::WeekdaysShort.get(lang).split(' ').collect();
-    let today_idx = ((t_now / 86_400) as i64 + 3).rem_euclid(7) as usize;
+    // 1970-01-01 was a Thursday.
+    let today_idx = (mdr_core::settings::local_day(t_now) + 3).rem_euclid(7) as usize;
 
     let start = {
         let decks = decks.clone();

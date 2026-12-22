@@ -1,0 +1,732 @@
+<!doctype html>
+<html lang="en" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Markdown Reader — read, study and look after folders of Markdown</title>
+<meta name="description" content="A free, open-source desktop app for folders of Markdown: it remembers where you stopped, shows what changed, keeps sticky notes beside the text without touching your files, and works offline. Linux and Windows.">
+<link rel="canonical" href="https://abelrgr.github.io/markdown-reader/">
+<link rel="alternate" hreflang="en" href="https://abelrgr.github.io/markdown-reader/">
+<link rel="alternate" hreflang="es" href="https://abelrgr.github.io/markdown-reader/es/">
+<link rel="alternate" hreflang="x-default" href="https://abelrgr.github.io/markdown-reader/">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0E0F13" media="(prefers-color-scheme: dark)">
+
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Markdown Reader">
+<meta property="og:locale" content="en_US">
+<meta property="og:locale:alternate" content="es_ES">
+<meta property="og:title" content="Markdown Reader — read, study and look after folders of Markdown">
+<meta property="og:description" content="Not just a viewer. A private, local place to read, study and look after whole folders of Markdown. Free and open source.">
+<meta property="og:url" content="https://abelrgr.github.io/markdown-reader/">
+<meta property="og:image" content="https://abelrgr.github.io/markdown-reader/icon.png">
+<meta property="og:image:width" content="256">
+<meta property="og:image:height" content="256">
+<meta property="og:image:alt" content="The Markdown Reader icon">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Markdown Reader — read, study and look after folders of Markdown">
+<meta name="twitter:description" content="Not just a viewer. A private, local place to read, study and look after whole folders of Markdown. Free and open source.">
+<meta name="twitter:image" content="https://abelrgr.github.io/markdown-reader/icon.png">
+
+<link rel="icon" type="image/png" href="favicon.png">
+<link rel="apple-touch-icon" href="icon.png">
+<link rel="preload" href="fonts/Inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="style.css">
+<script>
+  // Before the first paint: apply the theme (saved choice, else the system's). app.js marks that
+  // scripts run, so the page stays readable if it does not load.
+  (function () {
+    var root = document.documentElement, theme = null;
+    try { theme = localStorage.getItem('mdr-theme'); } catch (e) { /* storage blocked */ }
+    if (theme !== 'light' && theme !== 'dark') {
+      theme = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+    root.setAttribute('data-theme', theme);
+  })();
+</script>
+<script src="app.js" defer></script>
+</head>
+<body>
+
+<!-- Icons used across the page (each <svg> sets its own size and stroke width) -->
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M3 5h7a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H3zM21 5h-7a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h7z"/></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-tick" viewBox="0 0 24 24"><path d="m5 12 5 5L20 7"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M19 12H5m6-6-6 6 6 6"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/></symbol>
+  <symbol id="i-return" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></symbol>
+  <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-embed" viewBox="0 0 24 24"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></symbol>
+  <symbol id="i-cards" viewBox="0 0 24 24"><rect x="3" y="5" width="14" height="14" rx="2"/><path d="M7 3h12a2 2 0 0 1 2 2v12"/></symbol>
+  <symbol id="i-chev-left" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+  <symbol id="i-chev-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="i-ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></symbol>
+  <symbol id="i-lang" viewBox="0 0 24 24"><path d="M4 5h8M8 3v2M6 5c0 4 3 7 6 8M10 5c0 4-3 7-6 8M13 21l4-9 4 9M14.5 18h5"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8v.01M10 11h2v6M10 17h4"/></symbol>
+  <symbol id="i-linux" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="m7 9 3 2.5L7 14M12 14h5M8 21h8"/></symbol>
+  <symbol id="i-windows" viewBox="0 0 24 24"><path d="M3 5.5 10.5 4.5v7H3zM13 4.2 21 3v8.5h-8zM3 13h7.5v6.5L3 18.5zM13 13h8v8l-8-1.2z"/></symbol>
+</svg>
+
+<a class="skip" href="#main">Skip to content</a>
+
+<header class="site-header">
+  <div class="wrap header-row">
+    <a class="brand" href="#top" aria-label="Markdown Reader, top of the page">
+      <span class="logo" aria-hidden="true"><svg width="20" height="20" fill="none" stroke="#FFFFFF" stroke-width="2"><use href="#i-book"/></svg></span>
+      <span class="brand-name">Markdown Reader</span>
+    </a>
+    <nav class="header-nav" aria-label="Sections">
+      <a href="#journey" class="navlink">The journey</a>
+      <a href="#principles" class="navlink">Principles</a>
+      <a href="#compare" class="navlink">Compare</a>
+      <a href="#shortcuts" class="navlink">Shortcuts</a>
+    </nav>
+    <div class="header-actions">
+      <nav class="lang" aria-label="Language">
+        <a href="./" hreflang="en" lang="en" aria-current="page">EN<span class="vh"> — English</span></a><span class="lang-sep" aria-hidden="true">/</span><a href="es/" hreflang="es" lang="es">ES<span class="vh"> — Español</span></a>
+      </nav>
+      <a href="https://github.com/abelrgr/markdown-reader" class="navlink navlink-icon"><svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="#i-code"/></svg><span>Source code</span></a>
+      <button type="button" class="ib theme-toggle js-only" id="theme-toggle" aria-label="Switch to the dark page">
+        <svg class="i-moon" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="#i-moon"/></svg>
+        <svg class="i-sun" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="#i-sun"/></svg>
+      </button>
+      <a href="#install" class="btn-p btn-header">Install</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+
+<!-- ============ Hero ============ -->
+<section class="hero" id="top" aria-labelledby="hero-title">
+  <div class="wrap hero-grid">
+    <div class="hero-copy">
+      <p class="hero-kbd">
+        <kbd class="kxl">Ctrl</kbd><span class="hero-plus" aria-hidden="true">+</span><kbd class="kxl kxl-sq">K</kbd>
+        <span class="hero-kbd-text">Open any note.<br>Run any command.</span>
+      </p>
+      <h1 id="hero-title">The Markdown you keep, <em>read properly.</em></h1>
+      <p class="hero-lede">Not just a viewer. A private, local place to <strong>read, study and look after</strong> whole folders of Markdown. It remembers where you stopped, shows what changed, and keeps your notes beside the text without touching your files.</p>
+      <div class="hero-actions">
+        <a href="https://github.com/abelrgr/markdown-reader/releases/latest" class="btn-p"><svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><use href="#i-download"/></svg>Download</a>
+        <a href="https://github.com/abelrgr/markdown-reader" class="btn-s"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="#i-code"/></svg>Source code</a>
+      </div>
+      <p class="hero-note">Free and open source, MIT license · Linux (.deb) and Windows (.exe) · builds on macOS</p>
+    </div>
+
+    <div class="hero-art" role="img" aria-label="Three app windows: a note with sticky notes in the margin, the graph of the folder's notes, and the tasks of the whole folder">
+      <div class="stage">
+
+        <!-- Back left: graph of notes -->
+        <div class="win win-graph">
+          <div class="wbar"><span class="wicon"><svg width="10" height="10" fill="none" stroke="#FFFFFF" stroke-width="2.4"><use href="#i-book"/></svg></span><span class="wtab on">Graph of notes</span><span class="grow"></span><span class="wsearch">Search or run…<span class="wkbd">Ctrl K</span></span></div>
+          <div class="wbody"><div class="paper">
+            <div class="graph-head"><b>Coffee Handbook</b><span class="a-muted">· 6 notes · 11 links</span><span class="grow"></span><span class="pill-accent">Whole folder</span></div>
+            <svg class="graph" width="456" height="250" viewBox="0 0 456 250">
+              <g class="g-edge">
+                <line x1="76" y1="40" x2="290" y2="30"/><line x1="76" y1="40" x2="188" y2="100"/><line x1="76" y1="40" x2="64" y2="150"/><line x1="290" y1="30" x2="188" y2="100"/><line x1="290" y1="30" x2="300" y2="150"/><line x1="188" y1="100" x2="300" y2="150"/><line x1="64" y1="150" x2="300" y2="150"/><line x1="76" y1="40" x2="300" y2="150"/>
+              </g>
+              <line class="g-edge g-dash" x1="64" y1="150" x2="50" y2="222"/>
+              <circle class="g-halo" cx="188" cy="100" r="20"/>
+              <circle class="g-node" cx="76" cy="40" r="9"/><circle class="g-node" cx="290" cy="30" r="8"/><circle class="g-node" cx="300" cy="150" r="13"/>
+              <circle class="g-cur" cx="188" cy="100" r="11"/>
+              <circle class="g-part" cx="64" cy="150" r="8"/><path class="g-arc" d="M64 140a10 10 0 0 1 8.7 15"/>
+              <circle class="g-missing" cx="50" cy="222" r="7"/>
+              <g class="g-label">
+                <text x="76" y="64" text-anchor="middle">The Coffee Handbook</text><text x="290" y="52" text-anchor="middle">Brewing Methods</text><text x="300" y="178" text-anchor="middle">Glossary</text><text x="76" y="174">Roasting Journal</text><text x="62" y="226">Decaf Processes</text>
+              </g>
+              <text class="g-label-cur" x="188" y="132" text-anchor="middle">Extraction Science</text>
+            </svg>
+          </div></div>
+        </div>
+
+        <!-- Back right: tasks of the folder -->
+        <div class="win win-tasks">
+          <div class="wbar"><span class="wicon"><svg width="10" height="10" fill="none" stroke="#FFFFFF" stroke-width="2.4"><use href="#i-book"/></svg></span><span class="wtab on">Tasks of the folder</span><span class="grow"></span><span class="wsearch">Search or run…<span class="wkbd">Ctrl K</span></span></div>
+          <div class="wbody"><div class="paper tasks">
+            <div class="tasks-head">
+              <div class="grow"><div class="tasks-title">Tasks of the folder</div><div class="a-muted tasks-sub"><b>4 pending</b> · 3 done · in 4 files</div></div>
+              <div class="tasks-progress"><div class="tasks-progress-label"><span>Progress</span><b>43 %</b></div><div class="bar-track"><div class="bar-fill ok" style="width: 43%"></div></div></div>
+            </div>
+            <div class="task-group late">Overdue</div>
+            <div class="task"><span class="box"></span><div class="grow"><div>Order beans from the roaster #shop</div><div class="task-file">brewing-methods.md</div></div><span class="due late">Dec 19</span></div>
+            <div class="task-group">This week</div>
+            <div class="task"><span class="box"></span><div class="grow"><div>Calibrate the refractometer #lab</div><div class="task-file">extraction-science.md</div></div><span class="due soon">Dec 23</span></div>
+            <div class="task done"><span class="box"><svg width="8" height="8" fill="none" stroke="currentColor" stroke-width="4"><use href="#i-tick"/></svg></span><div class="grow"><div>Write up the bloom test</div><div class="task-file">glossary.md</div></div><span class="due soon">Dec 22</span></div>
+            <div class="task"><span class="box"></span><div class="grow"><div>Ask @marta about the grinder burrs</div><div class="task-file">the-coffee-handbook.md</div></div><span class="due soon">Dec 26</span></div>
+            <div class="task-group">Later</div>
+            <div class="task"><span class="box"></span><div class="grow"><div>Roast the Kenya lot a little darker</div><div class="task-file">roasting-journal.md</div></div><span class="due">Jan 8</span></div>
+          </div></div>
+        </div>
+
+        <!-- Front: a note with sticky notes in the margin -->
+        <div class="win win-doc">
+          <div class="wbar"><span class="wicon"><svg width="10" height="10" fill="none" stroke="#FFFFFF" stroke-width="2.4"><use href="#i-book"/></svg></span><span class="wtab on">extraction-science.md</span><span class="wtab off">glossary.md</span><span class="grow"></span><span class="wsearch">Search or run…<span class="wkbd">Ctrl K</span></span></div>
+          <div class="wbody gap">
+            <div class="side side-hero">
+              <div class="seg"><span class="on">Contents</span><span>Files</span><span>Notes</span></div>
+              <div class="side-title">In this document</div>
+              <div class="toc l1"><span class="grow">Extraction Science</span><svg class="ok-tick" width="9" height="9" fill="none" stroke-width="3"><use href="#i-tick"/></svg></div>
+              <div class="toc l2"><span class="grow">What dissolves</span><svg class="ok-tick" width="9" height="9" fill="none" stroke-width="3"><use href="#i-tick"/></svg><span class="dot n-pink"></span></div>
+              <div class="toc l2 on"><span class="grow">Strength and yield</span><span class="dot n-yellow"></span></div>
+              <div class="toc l2"><span class="grow">Grind and contact</span></div>
+              <div class="toc l2"><span class="grow">A sour cup</span></div>
+              <div class="toc l2"><span class="grow">A bitter cup</span></div>
+            </div>
+            <div class="paper">
+              <div class="crumb"><span>Coffee Handbook</span><span class="a-faint">/</span><span class="crumb-file">extraction-science.md</span><span class="grow"></span><span class="pill-accent">2 notes</span></div>
+              <div class="progress-line"><div style="width: 62%"></div></div>
+              <div class="doc-hero serif">
+                <div>
+                  <div class="doc-h1">Extraction Science</div>
+                  <div class="doc-meta">Coffee Handbook · 14 min read</div>
+                  <p class="rel"><span class="pin n-pink" style="left: -24px; top: 2px">2</span>Brewing is controlled dissolving. Hot water pulls <mark class="hl-pink">acids first, then sugars</mark>, then the heavier bitter compounds, so a cup tastes of the moment you stopped. See <span class="a-link">TDS</span> in the glossary.</p>
+                  <div class="doc-h2">Strength and yield</div>
+                  <div class="formula-block">
+                    <span class="pin n-yellow" style="left: -24px; top: 12px">1</span>
+                    <div class="formula"><span>EY</span><span>=</span><span class="frac"><span>TDS × beverage mass</span><span>dose</span></span></div>
+                  </div>
+                  <p class="a-muted">Most filter recipes land between 18 and 22 per cent.</p>
+                </div>
+                <div class="margin-notes">
+                  <div class="note n-pink" style="transform: rotate(1.4deg)"><div class="top"><span class="num">2</span>Text</div>Compare with the Kenya lot.</div>
+                  <div class="note n-yellow" style="transform: rotate(-2deg); margin-top: 10px"><div class="top"><span class="num">1</span>Formula</div>TDS from the refractometer; masses in grams.</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ The journey ============ -->
+<section id="journey" class="journey" aria-labelledby="journey-title">
+  <div class="wrap">
+    <div class="section-head">
+      <div>
+        <p class="eyebrow">The journey</p>
+        <h2 id="journey-title" class="h2">Follow one note<br>through a week.</h2>
+      </div>
+      <p class="lede"><em class="serif">Extraction Science</em> is one note in a folder called Coffee Handbook. Pick a day to see what the app does with it.</p>
+    </div>
+
+    <div class="steps-scroll">
+      <nav class="steps" data-steps aria-label="Days">
+        <div class="steps-track" aria-hidden="true"><div class="steps-fill"></div></div>
+        <a class="stp" id="day-1" href="#day-1-panel"><span class="stp-dot">1</span><span class="stp-day">Day 1</span><span class="stp-title serif">You read it</span></a>
+        <a class="stp" id="day-2" href="#day-2-panel"><span class="stp-dot">2</span><span class="stp-day">Day 3</span><span class="stp-title serif">It changed</span></a>
+        <a class="stp" id="day-3" href="#day-3-panel"><span class="stp-dot">3</span><span class="stp-day">Day 4</span><span class="stp-title serif">You link it</span></a>
+        <a class="stp" id="day-4" href="#day-4-panel"><span class="stp-dot">4</span><span class="stp-day">Day 6</span><span class="stp-title serif">You study it</span></a>
+        <a class="stp" id="day-5" href="#day-5-panel"><span class="stp-dot">5</span><span class="stp-day">Day 8</span><span class="stp-title serif">You present it</span></a>
+      </nav>
+    </div>
+
+    <div class="jpanels">
+    <!-- Day 1 -->
+    <div class="jpanel" id="day-1-panel">
+      <div class="jtext">
+        <div class="jnum serif" aria-hidden="true">01</div>
+        <h3 class="jtitle"><span class="vh">Day 1: </span>Read it properly.</h3>
+        <p class="jbody">Open the folder and the note renders as a calm page: Literata text, highlighted code, real formulas and Mermaid diagrams. The contents say how long each section takes.</p>
+        <ul class="checks">
+          <li><svg width="17" height="17" fill="none" stroke-width="2.6" aria-hidden="true"><use href="#i-check"/></svg><span>Close it at 62 % and it reopens right there.</span></li>
+          <li><svg width="17" height="17" fill="none" stroke-width="2.6" aria-hidden="true"><use href="#i-check"/></svg><span>The folder tree shows what is read, half read or changed.</span></li>
+          <li><svg width="17" height="17" fill="none" stroke-width="2.6" aria-hidden="true"><use href="#i-check"/></svg><span>Themes, sepia and high-contrast surfaces, focus mode.</span></li>
+        </ul>
+        <p class="jkeys"><kbd class="kc">F11</kbd><span>Focus mode</span></p>
+        <div class="jnav js-only">
+          <button type="button" class="btn-s btn-sm" data-day-prev aria-disabled="true"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="#i-prev"/></svg>Previous day</button>
+          <button type="button" class="btn-s btn-sm" data-day-next>Next day<svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="#i-next"/></svg></button>
+        </div>
+      </div>
+      <div class="jw-fit">
+        <div class="jw" role="img" aria-label="Day 1: the note open at 62 per cent, with the contents and the folder’s reading states">
+          <div class="wbar"><span class="wicon"><svg width="13" height="13" fill="none" stroke="#FFFFFF" stroke-width="2.2"><use href="#i-book"/></svg></span><span class="wtab on">extraction-science.md</span><span class="wtab off">glossary.md</span><span class="grow"></span><span class="wsearch"><svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><use href="#i-search"/></svg>Search or run…<span class="wkbd">Ctrl K</span></span></div>
+          <div class="wbody gap">
+            <div class="side" style="width: 218px">
+              <div class="seg"><span class="on">Contents</span><span>Files</span><span>Notes</span></div>
+              <div class="side-title">In this document</div>
+              <div class="toc l1"><span class="grow">Extraction Science</span><svg class="ok-tick" width="11" height="11" fill="none" stroke-width="3"><use href="#i-tick"/></svg></div>
+              <div class="toc l2"><span class="grow">What dissolves first</span><svg class="ok-tick" width="11" height="11" fill="none" stroke-width="3"><use href="#i-tick"/></svg></div>
+              <div class="toc l2 on"><span class="grow">Strength and yield</span><span class="toc-min">3 min</span></div>
+              <div class="toc l2"><span class="grow">Grind and contact time</span><span class="toc-min">4 min</span></div>
+              <div class="toc l2"><span class="grow">Fixing a sour cup</span><span class="toc-min">2 min</span></div>
+              <div class="toc l2"><span class="grow">Fixing a bitter cup</span><span class="toc-min">2 min</span></div>
+              <div class="side-title spaced">Coffee Handbook</div>
+              <div class="toc file"><svg width="12" height="12" fill="none" stroke-width="2"><use href="#i-file"/></svg><span class="grow ell">brewing-methods.md</span><span class="state ok">Read</span></div>
+              <div class="toc file active"><svg width="12" height="12" fill="none" stroke-width="2"><use href="#i-file"/></svg><span class="grow ell">extraction-science.md</span><span class="state accent">62 %</span></div>
+              <div class="toc file"><svg width="12" height="12" fill="none" stroke-width="2"><use href="#i-file"/></svg><span class="grow ell">glossary.md</span><span class="state ok">Read</span></div>
+              <div class="toc file"><svg width="12" height="12" fill="none" stroke-width="2"><use href="#i-file"/></svg><span class="grow ell">roasting-journal.md</span><span class="state warn">Changed</span></div>
+              <div class="toc file"><svg width="12" height="12" fill="none" stroke-width="2"><use href="#i-file"/></svg><span class="grow ell">the-coffee-handbook.md</span><span class="state ok">Read</span></div>
+            </div>
+            <div class="paper rel">
+              <div class="crumb"><span>Coffee Handbook</span><span class="a-faint">/</span><span class="crumb-file">extraction-science.md</span><span class="grow"></span><span>62 % read · 6 min left</span></div>
+              <div class="progress-line thick"><div style="width: 62%"></div></div>
+              <div class="doc serif">
+                <div class="doc-h1 lg">Extraction Science</div>
+                <div class="doc-meta lg">Coffee Handbook · 14 min read · last opened yesterday</div>
+                <p class="a-muted">Brewing is controlled dissolving. Hot water pulls acids out of the grounds first, then sugars, then the heavier bitter compounds.</p>
+                <div class="doc-h2 lg">Strength and yield</div>
+                <p>Two numbers describe a cup. <b>Strength</b> is how concentrated it is, measured as TDS. <b>Yield</b> is how much of the dry coffee ended up in it.</p>
+                <div class="formula lg"><span>EY</span><span>=</span><span class="frac"><span>TDS × beverage mass</span><span>dose</span></span></div>
+              </div>
+              <div class="resume"><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><use href="#i-return"/></svg>Back where you left off · Strength and yield<span class="resume-btn">Start over</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Day 3 -->
+    <div class="jpanel" id="day-2-panel">
+      <div class="jtext">
+        <div class="jnum serif" aria-hidden="true">02</div>
+        <h3 class="jtitle"><span class="vh">Day 3: </span>See what changed since you read it.</h3>
+        <p class="jbody">You edited the note in your usual editor. When you come back, new, changed and removed blocks are marked, and a changed paragraph shows its words before and after.</p>
+        <ul class="checks">
+          <li><svg width="17" height="17" fill="none" stroke-width="2.6" aria-hidden="true"><use href="#i-check"/></svg><span>Marks beside the scroll bar lead to each change.</span></li>
+          <li><svg width="17" height="17" fill="none" stroke-width="2.6" aria-hidden="true"><use href="#i-check"/></svg><span>“Only the changes” dims the rest of the page.</span></li>
+          <li><svg width="17" height="17" fill="none" stroke-width="2.6" aria-hidden="true"><use href="#i-check"/></svg><span>Compare with any earlier version from git.</span></li>
+        </ul>
+        <p class="jkeys"><kbd class="kc">Ctrl</kbd><kbd class="kc"><span aria-hidden="true">⇧</span><span class="vh">Shift</span></kbd><kbd class="kc">H</kbd><span>File history</span></p>
+        <div class="jnav js-only">
+          <button type="button" class="btn-s btn-sm" data-day-prev><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="#i-prev"/></svg>Previous day</button>
+          <button type="button" class="btn-s btn-sm" data-day-next>Next day<svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="#i-next"/></svg></button>
+        </div>
+      </div>
+      <div class="jw-fit">
+        <div class="jw" role="img" aria-label="Day 3: the note with one new, one changed and one removed block marked">
+          <div class="wbar"><span class="wicon"><svg width="13" height="13" fill="none" stroke="#FFFFFF" stroke-width="2.2"><use href="#i-book"/></svg></span><span class="wtab on">extraction-science.md</span><span class="wtab off">glossary.md</span><span class="grow"></span><span class="wsearch"><svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><use href="#i-search"/></svg>Search or run…<span class="wkbd">Ctrl K</span></span></div>
+          <div class="wbody gap">
+            <div class="side" style="width: 200px">
+              <div class="seg"><span class="on">Contents</span><span>Files</span><span>Notes</span></div>
+              <div class="side-title">In this document</div>
+              <div class="toc l1"><span class="grow">Extraction Science</span></div>
+              <div class="toc l2"><span class="grow">What dissolves first</span></div>
+              <div class="toc l2 strong"><span class="grow">Strength and yield</span><span class="dot warn"></span></div>
+              <div class="toc l2 strong"><span class="grow">Grind and contact time</span><span class="dot del"></span></div>
+              <div class="toc l2"><span class="grow">Fixing a sour cup</span></div>
+              <div class="toc l2"><span class="grow">Fixing a bitter cup</span></div>
+            </div>
+            <div class="paper rel">
+              <div class="crumb"><span>Coffee Handbook</span><span class="a-faint">/</span><span class="crumb-file">extraction-science.md</span><span class="grow"></span><span class="c-warn">Changed since you read it</span></div>
+              <div class="change-rail"><span class="ok" style="top: 30%"></span><span class="warn" style="top: 46%"></span><span class="del" style="top: 71%"></span></div>
+              <div class="changes">
+                <div class="changes-banner">
+                  <svg width="18" height="18" fill="none" stroke-width="2"><use href="#i-history"/></svg>
+                  <div class="grow"><b>3 changes since you last read it</b><br><span class="a-muted">1 new, 1 changed, 1 removed</span></div>
+                  <span class="mini-btn">Only the changes</span><span class="mini-btn">Mark as read</span>
+                </div>
+                <div class="changes-list serif">
+                  <div class="dim-h">Strength and yield</div>
+                  <div class="cb"><span class="bar ok"></span><span class="tg ok">New</span><p>Cool the cup to about 60 °C before tasting: heat hides sourness and exaggerates sweetness.</p></div>
+                  <div class="cb"><span class="bar warn"></span><span class="tg warn">Changed</span><p>Most filter recipes land between <del class="d">18 and 20</del> <ins class="d">18 and 22</ins> per cent; past that the cup turns <del class="d">bitter</del> <ins class="d">dry and bitter</ins>.</p></div>
+                  <div class="dim-h">Grind and contact time</div>
+                  <div class="cb"><span class="bar del"></span><div class="removed"><span class="tg del">Removed</span><span class="serif">A finer grind always means a stronger cup.</span></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Day 4 -->
+    <div class="jpanel" id="day-3-panel">
+      <div class="jtext">
+        <div class="jnum serif" aria-hidden="true">03</div>
+        <h3 class="jtitle"><span class="vh">Day 4: </span>Connect it to the rest of the folder.</h3>
+        <p class="jbody">Write <code class="ic">[[Glossary#TDS]]</code> and the term previews on hover. The Links panel lists every note that points here, with the line that does.</p>
+        <ul class="checks">
+          <li><svg width="17" height="17" fill="none" stroke-width="2.6" aria-hidden="true"><use href="#i-check"/></svg><span><code class="ic">![[Glossary#Bloom]]</code> embeds a section, always current.</span></li>
+          <li><svg width="17" height="17" fill="none" stroke-width="2.6" aria-hidden="true"><use href="#i-check"/></svg><span>Link to a single paragraph with a <code class="ic">^block</code> anchor.</span></li>
+          <li><svg width="17" height="17" fill="none" stroke-width="2.6" aria-hidden="true"><use href="#i-check"/></svg><span>A graph of the folder, drawn from its links.</span></li>
+        </ul>
+        <p class="jkeys"><kbd class="kc">Ctrl</kbd><kbd class="kc"><span aria-hidden="true">⇧</span><span class="vh">Shift</span></kbd><kbd class="kc">M</kbd><span>Graph of notes</span></p>
+        <div class="jnav js-only">
+          <button type="button" class="btn-s btn-sm" data-day-prev><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="#i-prev"/></svg>Previous day</button>
+          <button type="button" class="btn-s btn-sm" data-day-next>Next day<svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="#i-next"/></svg></button>
+        </div>
+      </div>
+      <div class="jw-fit">
+        <div class="jw" role="img" aria-label="Day 4: a link preview open over the note, an embedded section, and the notes that link here">
+          <div class="wbar"><span class="wicon"><svg width="13" height="13" fill="none" stroke="#FFFFFF" stroke-width="2.2"><use href="#i-book"/></svg></span><span class="wtab on">extraction-science.md</span><span class="wtab off">glossary.md</span><span class="grow"></span><span class="wsearch"><svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><use href="#i-search"/></svg>Search or run…<span class="wkbd">Ctrl K</span></span></div>
+          <div class="wbody gap">
+            <div class="paper rel">
+              <div class="crumb"><span>Coffee Handbook</span><span class="a-faint">/</span><span class="crumb-file">extraction-science.md</span></div>
+              <div class="doc link-doc serif">
+                <div class="doc-h2 lg first">Strength and yield</div>
+                <p>Strength is measured as <span class="a-link on">TDS</span>, read with a refractometer from a few drops of the cup.</p>
+                <div class="preview">
+                  <div class="preview-path">glossary.md › TDS</div>
+                  <div class="preview-title">TDS</div>
+                  <div class="preview-text">Total dissolved solids: the share of the cup that is dissolved coffee, in per cent.</div>
+                  <div class="preview-hint">Ctrl + Alt + click opens it side by side</div>
+                </div>
+                <p class="a-muted after-preview">Before brewing, the grounds release gas:</p>
+                <div class="embed">
+                  <div class="embed-from"><svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><use href="#i-embed"/></svg>Embedded from Glossary › Bloom</div>
+                  <div class="embed-text"><b>Bloom.</b> Gas leaving freshly roasted coffee when hot water first touches it.</div>
+                </div>
+              </div>
+            </div>
+            <div class="links-side">
+              <div class="links-head"><span class="grow">Links</span><span class="links-hint">Ctrl ⇧ M for the graph</span></div>
+              <div class="seg"><span class="on">Linked here · 4</span><span>Links out · 6</span></div>
+              <div class="backlinks">
+                <div class="backlink"><div class="mono">the-coffee-handbook.md</div><div class="serif">Start with <span class="bl-link">Extraction Science</span> before the brewing notes.</div></div>
+                <div class="backlink"><div class="mono">brewing-methods.md</div><div class="serif">Why coarser for the press: <span class="bl-link">Extraction Science#Grind</span>.</div></div>
+                <div class="backlink"><div class="mono">glossary.md</div><div class="serif">Yield, see <span class="bl-link">Extraction Science#Strength and yield</span>.</div></div>
+                <div class="backlink"><div class="mono">roasting-journal.md</div><div class="serif">Light roasts extract slower (<span class="bl-link">Extraction Science</span>).</div></div>
+              </div>
+              <div class="mini-graph">
+                <svg width="266" height="120" viewBox="0 0 284 120">
+                  <g class="g-edge"><line x1="142" y1="60" x2="50" y2="30"/><line x1="142" y1="60" x2="234" y2="28"/><line x1="142" y1="60" x2="232" y2="94"/><line x1="142" y1="60" x2="56" y2="96"/><line x1="234" y1="28" x2="232" y2="94"/></g>
+                  <circle class="g-halo" cx="142" cy="60" r="16"/><circle class="g-cur" cx="142" cy="60" r="9"/>
+                  <circle class="g-node" cx="50" cy="30" r="6"/><circle class="g-node" cx="234" cy="28" r="6"/><circle class="g-node" cx="232" cy="94" r="8"/><circle class="g-node" cx="56" cy="96" r="6"/>
+                  <g class="g-label sm"><text x="50" y="18" text-anchor="middle">Handbook</text><text x="234" y="16" text-anchor="middle">Brewing Methods</text><text x="232" y="114" text-anchor="middle">Glossary</text><text x="56" y="114" text-anchor="middle">Roasting Journal</text></g>
+                </svg>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Day 6 -->
+    <div class="jpanel" id="day-4-panel">
+      <div class="jtext">
+        <div class="jnum serif" aria-hidden="true">04</div>
+        <h3 class="jtitle"><span class="vh">Day 6: </span>Study it with flashcards.</h3>
+        <p class="jbody">A line written as <code class="ic">Question :: Answer</code>, or a heading tagged <code class="ic">#card</code>, becomes a flashcard. Cards come back on a spaced-repetition schedule.</p>
+        <ul class="checks">
+          <li><svg width="17" height="17" fill="none" stroke-width="2.6" aria-hidden="true"><use href="#i-check"/></svg><span>Sticky notes in the margin that survive edits.</span></li>
+          <li><svg width="17" height="17" fill="none" stroke-width="2.6" aria-hidden="true"><use href="#i-check"/></svg><span>Highlights in four colours, exported as quotes.</span></li>
+          <li><svg width="17" height="17" fill="none" stroke-width="2.6" aria-hidden="true"><use href="#i-check"/></svg><span>Read aloud offline, sentence by sentence.</span></li>
+        </ul>
+        <p class="jkeys"><kbd class="kc">Ctrl</kbd><kbd class="kc"><span aria-hidden="true">⇧</span><span class="vh">Shift</span></kbd><kbd class="kc">R</kbd><span>Review cards</span></p>
+        <div class="jnav js-only">
+          <button type="button" class="btn-s btn-sm" data-day-prev><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="#i-prev"/></svg>Previous day</button>
+          <button type="button" class="btn-s btn-sm" data-day-next>Next day<svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="#i-next"/></svg></button>
+        </div>
+      </div>
+      <div class="jw-fit">
+        <div class="jw" role="img" aria-label="Day 6: a flashcard from the note under review, with the four answer buttons">
+          <div class="wbar"><span class="wicon"><svg width="13" height="13" fill="none" stroke="#FFFFFF" stroke-width="2.2"><use href="#i-book"/></svg></span><span class="wtab on">Review</span><span class="wtab off">glossary.md</span><span class="grow"></span><span class="wsearch"><svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><use href="#i-search"/></svg>Search or run…<span class="wkbd">Ctrl K</span></span></div>
+          <div class="wbody">
+            <div class="paper">
+              <div class="crumb"><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><use href="#i-cards"/></svg><span class="crumb-file">Review</span><span class="a-faint">·</span><span>Extraction Science</span><span class="grow"></span><span><b class="a-ink">5 due</b> · 2 new · card 3 of 7</span></div>
+              <div class="progress-line thick ok"><div style="width: 38%"></div></div>
+              <div class="review">
+                <div class="card">
+                  <div class="card-head"><span class="tg warn">Due</span><span class="tg plain">Card from <code class="mono">::</code></span><span class="grow"></span><span class="mono card-src">extraction-science.md:48</span></div>
+                  <div class="card-q serif">What does TDS measure?</div>
+                  <div class="card-rule"></div>
+                  <p class="card-a serif">The share of the cup that is dissolved coffee, in per cent.</p>
+                  <p class="card-from">From the section “Strength and yield”</p>
+                </div>
+                <div class="rates">
+                  <div class="rate"><span class="del">Again</span><span class="rate-when">1 min · 1</span></div>
+                  <div class="rate"><span class="warn">Hard</span><span class="rate-when">2 days · 2</span></div>
+                  <div class="rate"><span class="ok">Good</span><span class="rate-when">4 days · 3</span></div>
+                  <div class="rate"><span class="accent">Easy</span><span class="rate-when">9 days · 4</span></div>
+                </div>
+                <div class="written">Written in your note as<code class="mono">What does TDS measure? :: The share of the cup…</code></div>
+                <div class="note n-green card-note"><div class="top"><span class="num">3</span>Card</div>Ask about the refractometer at the shop.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Day 8 -->
+    <div class="jpanel" id="day-5-panel">
+      <div class="jtext">
+        <div class="jnum serif" aria-hidden="true">05</div>
+        <h3 class="jtitle"><span class="vh">Day 8: </span>Present it. Share it.</h3>
+        <p class="jbody">The same file becomes full-screen slides, split at <code class="ic">---</code> lines or at level-2 headings. No copy to keep in sync.</p>
+        <ul class="checks">
+          <li><svg width="17" height="17" fill="none" stroke-width="2.6" aria-hidden="true"><use href="#i-check"/></svg><span>HTML or PDF export, with your notes in the margin.</span></li>
+          <li><svg width="17" height="17" fill="none" stroke-width="2.6" aria-hidden="true"><use href="#i-check"/></svg><span>The whole folder as an EPUB for an e-reader.</span></li>
+          <li><svg width="17" height="17" fill="none" stroke-width="2.6" aria-hidden="true"><use href="#i-check"/></svg><span>The note is still the same .md file.</span></li>
+        </ul>
+        <p class="jkeys"><kbd class="kc">Ctrl</kbd><kbd class="kc"><span aria-hidden="true">⇧</span><span class="vh">Shift</span></kbd><kbd class="kc">Enter</kbd><span>Present as slides</span></p>
+        <div class="jnav js-only">
+          <button type="button" class="btn-s btn-sm" data-day-prev><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="#i-prev"/></svg>Previous day</button>
+          <button type="button" class="btn-s btn-sm" data-day-next aria-disabled="true">Next day<svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="#i-next"/></svg></button>
+        </div>
+      </div>
+      <div class="jw-fit">
+        <div class="jw" role="img" aria-label="Day 8: slide 4 of 9 of the note, in presentation mode">
+          <div class="wbar"><span class="wicon"><svg width="13" height="13" fill="none" stroke="#FFFFFF" stroke-width="2.2"><use href="#i-book"/></svg></span><span class="wtab on">extraction-science.md</span><span class="wtab off">glossary.md</span><span class="grow"></span><span class="wsearch"><svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><use href="#i-search"/></svg>Search or run…<span class="wkbd">Ctrl K</span></span></div>
+          <div class="present">
+            <div class="slide serif">
+              <div class="slide-kicker">Extraction Science</div>
+              <div class="slide-title">Three things decide extraction</div>
+              <div class="slide-row"><span class="mono">01</span><b>Grind size</b><span>more surface, faster extraction</span></div>
+              <div class="slide-row"><span class="mono">02</span><b>Water temperature</b><span>92 to 96 °C</span></div>
+              <div class="slide-row"><span class="mono">03</span><b>Contact time</b><span>from 25 seconds to 4 minutes</span></div>
+            </div>
+            <div class="thumbs">
+              <span style="--w: 60%"></span><span style="--w: 80%"></span><span style="--w: 50%"></span><span class="on" style="--w: 70%"></span><span style="--w: 65%"></span><span style="--w: 40%"></span><span style="--w: 75%"></span><span style="--w: 55%"></span><span style="--w: 45%"></span>
+            </div>
+            <div class="present-bar"><span class="sq"><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><use href="#i-chev-left"/></svg></span><b>4 / 9</b><span class="sq"><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><use href="#i-chev-right"/></svg></span><span class="present-hint">Slides split at --- lines</span><span>·</span><span>Esc to leave</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ What stays the same ============ -->
+<section id="principles" class="band" aria-labelledby="same-title">
+  <div class="wrap">
+    <div class="section-head band-head">
+      <div>
+        <p class="eyebrow">What stays the same</p>
+        <h2 id="same-title" class="h2">However much it does,<br>three things never change.</h2>
+      </div>
+      <p class="lede">The app adds a reader’s tools on top of your folder. It never takes the folder over.</p>
+    </div>
+
+    <ol class="rules">
+      <li class="rule">
+        <span class="rule-num mono" aria-hidden="true">01</span>
+        <h3 class="rule-title serif">Your files<br>stay yours.</h3>
+        <div class="rule-body">
+          <p>It never rewrites a document on its own. The only change it makes is one you ask for, ticking a task, and that has undo. Notes, highlights, progress and card schedules live beside your settings, not in your documents.</p>
+          <ul class="files mono" aria-label="Where the app keeps what it remembers">
+            <li class="files-dir">~/.config/markdown-reader/</li>
+            <li>notes.json</li><li>highlights.json</li><li>reads.json</li><li>review.json</li>
+          </ul>
+        </div>
+      </li>
+      <li class="rule">
+        <span class="rule-num mono" aria-hidden="true">02</span>
+        <h3 class="rule-title serif">Nothing leaves<br>your computer.</h3>
+        <div class="rule-body">
+          <p>The app makes no network requests. Read aloud uses your system’s voices, offline, and remote images can be blocked too.</p>
+          <ul class="nos">
+            <li><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><use href="#i-ban"/></svg>No account</li>
+            <li><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><use href="#i-ban"/></svg>No sync service</li>
+            <li><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><use href="#i-ban"/></svg>No telemetry</li>
+            <li><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><use href="#i-ban"/></svg>No AI</li>
+          </ul>
+        </div>
+      </li>
+      <li class="rule">
+        <span class="rule-num mono" aria-hidden="true">03</span>
+        <h3 class="rule-title serif">Plain text.<br>Nothing locked in.</h3>
+        <div class="rule-body">
+          <p>Any folder, any editor, any git repository. The extra syntax it understands is the plain-text convention other tools already use.</p>
+          <dl class="syntax mono">
+            <div><dt>[[Brewing Methods#V60]]</dt><dd>a link to another note</dd></div>
+            <div><dt>![[Glossary#Bloom]]</dt><dd>a section, embedded</dd></div>
+            <div><dt>- [ ] Order beans due:2026-12-24</dt><dd>a task with a date</dd></div>
+            <div><dt>Bloom :: Gas leaving fresh coffee.</dt><dd>a flashcard</dd></div>
+          </dl>
+        </div>
+      </li>
+    </ol>
+
+    <ul class="extras">
+      <li><svg width="22" height="22" fill="none" stroke-width="2" aria-hidden="true"><use href="#i-bolt"/></svg><p><b>Fast and safe.</b> A native Rust core renders and sanitizes every document; the window is the system webview.</p></li>
+      <li><svg width="22" height="22" fill="none" stroke-width="2" aria-hidden="true"><use href="#i-lang"/></svg><p><b>English and Spanish.</b> The whole interface, every menu and message, in both languages.</p></li>
+      <li><svg width="22" height="22" fill="none" stroke-width="2" aria-hidden="true"><use href="#i-info"/></svg><p><b>Comfortable for everyone.</b> Keyboard first, a reading ruler, OpenDyslexic, wider spacing, read aloud.</p></li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============ Compare ============ -->
+<section id="compare" class="compare-section" aria-labelledby="compare-title">
+  <div class="wrap">
+    <div class="center-head">
+      <p class="eyebrow">Compare</p>
+      <h2 id="compare-title" class="h2">A reader, not another editor.</h2>
+      <p class="lede">Keep writing in the editor you like. Open the same folder here when it is time to read, review and keep track.</p>
+    </div>
+    <p class="table-hint" aria-hidden="true">Slide the table sideways to see every column.</p>
+    <div class="table-scroll" role="region" aria-labelledby="compare-title" tabindex="0">
+      <table class="compare">
+        <caption class="vh">What a Markdown editor, a Markdown viewer and Markdown Reader each do</caption>
+        <colgroup><col class="c-feature"><col class="c-other"><col class="c-other"><col class="c-us"></colgroup>
+        <thead>
+          <tr>
+            <th scope="col"><span class="vh">Feature</span></th>
+            <th scope="col">A Markdown editor</th>
+            <th scope="col">A Markdown viewer</th>
+            <th scope="col" class="us"><span class="us-name"><span class="logo logo-xs" aria-hidden="true"><svg width="12" height="12" fill="none" stroke="#FFFFFF" stroke-width="2.4"><use href="#i-book"/></svg></span>Markdown Reader</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row"><span class="f">Reading progress</span><span class="fs">Where you stopped, for each document</span></th>
+            <td><span class="no" aria-hidden="true"></span><span class="vh">No</span></td>
+            <td><span class="no" aria-hidden="true"></span><span class="vh">No</span></td>
+            <td class="us"><span class="yes"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.8" aria-hidden="true"><use href="#i-check"/></svg></span><span class="vh">Yes</span></td>
+          </tr>
+          <tr>
+            <th scope="row"><span class="f">Changes since you last read</span><span class="fs">New, changed and removed blocks marked</span></th>
+            <td><span class="no" aria-hidden="true"></span><span class="vh">No</span></td>
+            <td><span class="no" aria-hidden="true"></span><span class="vh">No</span></td>
+            <td class="us"><span class="yes"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.8" aria-hidden="true"><use href="#i-check"/></svg></span><span class="vh">Yes</span></td>
+          </tr>
+          <tr>
+            <th scope="row"><span class="f">Notes that survive edits</span><span class="fs">Anchored to blocks, kept outside the file</span></th>
+            <td><span class="no" aria-hidden="true"></span><span class="vh">No</span></td>
+            <td><span class="no" aria-hidden="true"></span><span class="vh">No</span></td>
+            <td class="us"><span class="yes"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.8" aria-hidden="true"><use href="#i-check"/></svg></span><span class="vh">Yes</span></td>
+          </tr>
+          <tr>
+            <th scope="row"><span class="f">Backlinks and a graph</span><span class="fs">Which notes link here, and how</span></th>
+            <td><span class="some">Some</span></td>
+            <td><span class="no" aria-hidden="true"></span><span class="vh">No</span></td>
+            <td class="us"><span class="yes"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.8" aria-hidden="true"><use href="#i-check"/></svg></span><span class="vh">Yes</span></td>
+          </tr>
+          <tr>
+            <th scope="row"><span class="f">Tasks of the whole folder</span><span class="fs">With due dates, #tags and @people</span></th>
+            <td><span class="some">Some</span></td>
+            <td><span class="no" aria-hidden="true"></span><span class="vh">No</span></td>
+            <td class="us"><span class="yes"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.8" aria-hidden="true"><use href="#i-check"/></svg></span><span class="vh">Yes</span></td>
+          </tr>
+          <tr>
+            <th scope="row"><span class="f">Flashcards</span><span class="fs">Spaced repetition from your own notes</span></th>
+            <td><span class="some">With plugins</span></td>
+            <td><span class="no" aria-hidden="true"></span><span class="vh">No</span></td>
+            <td class="us"><span class="yes"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.8" aria-hidden="true"><use href="#i-check"/></svg></span><span class="vh">Yes</span></td>
+          </tr>
+          <tr>
+            <th scope="row"><span class="f">Never rewrites your files</span><span class="fs">Only a task you tick, with undo</span></th>
+            <td><span class="some">It edits them</span></td>
+            <td><span class="yes neutral"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.8" aria-hidden="true"><use href="#i-check"/></svg></span><span class="vh">Yes</span></td>
+            <td class="us"><span class="yes"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.8" aria-hidden="true"><use href="#i-check"/></svg></span><span class="vh">Yes</span></td>
+          </tr>
+          <tr>
+            <th scope="row"><span class="f">Works offline, no account</span><span class="fs">No network requests at all</span></th>
+            <td><span class="some">Usually</span></td>
+            <td><span class="some">Usually</span></td>
+            <td class="us"><span class="yes"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.8" aria-hidden="true"><use href="#i-check"/></svg></span><span class="vh">Yes</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ============ Shortcut sheet ============ -->
+<section id="shortcuts" class="shortcuts" aria-labelledby="keys-title">
+  <div class="wrap">
+    <div class="section-head keys-head">
+      <div>
+        <p class="eyebrow">The shortcut sheet</p>
+        <h2 id="keys-title" class="h2">Everything is<br>a keystroke away.</h2>
+      </div>
+      <p class="lede">On macOS, Ctrl is ⌘. Every command is also in Ctrl K, so you never need to learn the rest.</p>
+    </div>
+    <ul class="sheet">
+      <li class="sc sc-big">
+        <span class="sc-keys"><kbd class="kxl kxl-md">Ctrl</kbd><kbd class="kxl kxl-md kxl-sq">K</kbd></span>
+        <span><span class="sc-big-title serif">Open any file. Run any command.</span><span class="sc-big-text">One box for the whole folder: a few letters of a note or of an action.</span></span>
+      </li>
+      <li class="sc"><span class="sc-keys"><kbd class="kc">Ctrl</kbd><kbd class="kc"><span aria-hidden="true">⇧</span><span class="vh">Shift</span></kbd><kbd class="kc">F</kbd></span><span class="sc-label">Search the whole folder</span></li>
+      <li class="sc"><span class="sc-keys"><kbd class="kc">Ctrl</kbd><kbd class="kc">F</kbd></span><span class="sc-label">Find in this document</span></li>
+      <li class="sc"><span class="sc-keys"><kbd class="kc">Ctrl</kbd><kbd class="kc"><span aria-hidden="true">⇧</span><span class="vh">Shift</span></kbd><kbd class="kc">N</kbd></span><span class="sc-label">New sticky note</span></li>
+      <li class="sc"><span class="sc-keys"><kbd class="kc">Ctrl</kbd><kbd class="kc"><span aria-hidden="true">⇧</span><span class="vh">Shift</span></kbd><kbd class="kc">U</kbd></span><span class="sc-label">Highlight the selection</span></li>
+      <li class="sc"><span class="sc-keys"><kbd class="kc">Ctrl</kbd><kbd class="kc"><span aria-hidden="true">⇧</span><span class="vh">Shift</span></kbd><kbd class="kc">M</kbd></span><span class="sc-label">Graph of notes</span></li>
+      <li class="sc"><span class="sc-keys"><kbd class="kc">Ctrl</kbd><kbd class="kc"><span aria-hidden="true">⇧</span><span class="vh">Shift</span></kbd><kbd class="kc">T</kbd></span><span class="sc-label">Tasks of the folder</span></li>
+      <li class="sc"><span class="sc-keys"><kbd class="kc">Ctrl</kbd><kbd class="kc"><span aria-hidden="true">⇧</span><span class="vh">Shift</span></kbd><kbd class="kc">R</kbd></span><span class="sc-label">Review flashcards</span></li>
+      <li class="sc"><span class="sc-keys"><kbd class="kc">Ctrl</kbd><kbd class="kc"><span aria-hidden="true">⇧</span><span class="vh">Shift</span></kbd><kbd class="kc">S</kbd></span><span class="sc-label">Read aloud</span></li>
+      <li class="sc"><span class="sc-keys"><kbd class="kc">Ctrl</kbd><kbd class="kc"><span aria-hidden="true">⇧</span><span class="vh">Shift</span></kbd><kbd class="kc">Enter</kbd></span><span class="sc-label">Present as slides</span></li>
+      <li class="sc"><span class="sc-keys"><kbd class="kc">Ctrl</kbd><kbd class="kc"><span aria-hidden="true">⇧</span><span class="vh">Shift</span></kbd><kbd class="kc">H</kbd></span><span class="sc-label">File history from git</span></li>
+      <li class="sc"><span class="sc-keys"><kbd class="kc">F11</kbd></span><span class="sc-label">Focus mode</span></li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============ Install ============ -->
+<section id="install" class="install" aria-labelledby="install-title">
+  <div class="wrap">
+    <div class="center-head">
+      <p class="eyebrow">Install</p>
+      <h2 id="install-title" class="h2">Install Markdown Reader</h2>
+      <p class="lede">Open a single file or a whole folder. Nothing to sign up for, nothing sent anywhere.</p>
+    </div>
+    <div class="install-grid">
+      <article class="icard icard-tint" aria-labelledby="linux-title">
+        <div class="icard-meta"><span class="chip chip-accent"><svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="#i-linux"/></svg>Linux</span><span>Debian, Ubuntu, Linux Mint and others</span></div>
+        <h3 id="linux-title" class="icard-title">Linux package (.deb)</h3>
+        <p class="icard-text">Adds a desktop entry and an icon, and opens <code class="ic-plain">.md</code> files. Download it, then install it with apt from the folder you saved it in.</p>
+        <div class="cmd">
+          <code class="cmd-code"><span class="prompt" aria-hidden="true">$ </span>sudo apt install ./markdown-reader_*_amd64.deb</code>
+          <button type="button" class="copy js-only" data-copy="sudo apt install ./markdown-reader_*_amd64.deb" data-copied-msg="The apt command was copied"><svg class="i-idle" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="#i-copy"/></svg><svg class="i-done" width="14" height="14" fill="none" stroke-width="2.6" aria-hidden="true"><use href="#i-check"/></svg><span class="copy-label">Copy</span><span class="vh"> the apt command</span></button>
+        </div>
+        <p class="icard-note">The package recommends <code class="ic-plain">speech-dispatcher</code>, to read aloud, and <code class="ic-plain">git</code>, for file history.</p>
+        <div class="grow"></div>
+        <div class="icard-actions">
+          <a href="https://github.com/abelrgr/markdown-reader/releases/latest" class="btn-p"><svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><use href="#i-download"/></svg>Download .deb</a>
+          <span>amd64 · latest release</span>
+        </div>
+      </article>
+
+      <article class="icard icard-tint" aria-labelledby="windows-title">
+        <div class="icard-meta"><span class="chip chip-accent"><svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="#i-windows"/></svg>Windows</span><span>Windows 10 and 11</span></div>
+        <h3 id="windows-title" class="icard-title">Windows program (.exe)</h3>
+        <p class="icard-text">One program file that needs nothing else: it uses the WebView2 runtime that comes with Windows. Download it and open it, then open a file or a folder of notes.</p>
+        <div class="grow"></div>
+        <div class="icard-actions">
+          <a href="https://github.com/abelrgr/markdown-reader/releases/latest" class="btn-p"><svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><use href="#i-download"/></svg>Download .exe</a>
+          <span>x64 · latest release</span>
+        </div>
+      </article>
+
+      <article class="icard icard-wide" aria-labelledby="source-title">
+        <div class="icard-col">
+          <div class="icard-meta"><span class="chip chip-plain"><svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="#i-code"/></svg>From source</span><span>macOS, Linux, Windows</span></div>
+          <h3 id="source-title" class="icard-title">Build it with Cargo</h3>
+          <p class="icard-text">Needs Rust 1.88 or newer and your system’s webview libraries. Run it on any folder of notes.</p>
+          <div class="icard-actions">
+            <a href="https://github.com/abelrgr/markdown-reader" class="btn-s"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="#i-code"/></svg>github.com/abelrgr/markdown-reader</a>
+          </div>
+        </div>
+        <div class="cmd cmd-multi">
+          <code class="cmd-code"><span class="line"><span class="prompt" aria-hidden="true">$ </span>git clone https://github.com/abelrgr/markdown-reader.git</span><span class="line"><span class="prompt" aria-hidden="true">$ </span>cd markdown-reader</span><span class="line"><span class="prompt" aria-hidden="true">$ </span>cargo run -p mdr-app --release -- ~/notes</span></code>
+          <button type="button" class="copy js-only" data-copy="git clone https://github.com/abelrgr/markdown-reader.git&#10;cd markdown-reader&#10;cargo run -p mdr-app --release -- ~/notes" data-copied-msg="The build commands were copied"><svg class="i-idle" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="#i-copy"/></svg><svg class="i-done" width="14" height="14" fill="none" stroke-width="2.6" aria-hidden="true"><use href="#i-check"/></svg><span class="copy-label">Copy</span><span class="vh"> the build commands</span></button>
+        </div>
+      </article>
+    </div>
+    <p class="install-foot">Version 2 is a rewrite in Rust, with Dioxus, of the earlier Tauri and Svelte app. Interface in English and Spanish. The <a href="https://github.com/abelrgr/markdown-reader/tree/main/examples">examples folder</a> in the repository shows every feature on a set of coffee notes.</p>
+    <p class="vh" id="live-status" role="status" aria-live="polite"></p>
+  </div>
+</section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap footer-row">
+    <span class="footer-brand"><span class="logo logo-sm" aria-hidden="true"><svg width="15" height="15" fill="none" stroke="#FFFFFF" stroke-width="2"><use href="#i-book"/></svg></span>Markdown Reader</span>
+    <span>MIT license · Made with Rust and Dioxus</span>
+    <nav class="footer-nav" aria-label="Project">
+      <a href="https://github.com/abelrgr/markdown-reader">Source code</a>
+      <a href="https://github.com/abelrgr/markdown-reader/releases">Releases</a>
+      <a href="https://github.com/abelrgr/markdown-reader/issues">Report an issue</a>
+      <a href="https://github.com/abelrgr/markdown-reader/blob/main/LICENSE">License</a>
+    </nav>
+  </div>
+</footer>
+
+</body>
+</html>

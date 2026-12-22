@@ -1,0 +1,732 @@
+<!doctype html>
+<html lang="es" class="no-js">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Markdown Reader — lee, estudia y cuida tus carpetas de Markdown</title>
+<meta name="description" content="Una aplicación de escritorio libre y de código abierto para carpetas de Markdown: recuerda dónde lo dejaste, te enseña qué cambió, guarda notas adhesivas junto al texto sin tocar tus archivos y funciona sin conexión. Linux y Windows.">
+<link rel="canonical" href="https://abelrgr.github.io/markdown-reader/es/">
+<link rel="alternate" hreflang="en" href="https://abelrgr.github.io/markdown-reader/">
+<link rel="alternate" hreflang="es" href="https://abelrgr.github.io/markdown-reader/es/">
+<link rel="alternate" hreflang="x-default" href="https://abelrgr.github.io/markdown-reader/">
+<meta name="color-scheme" content="light dark">
+<meta name="theme-color" content="#FFFFFF" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0E0F13" media="(prefers-color-scheme: dark)">
+
+<meta property="og:type" content="website">
+<meta property="og:site_name" content="Markdown Reader">
+<meta property="og:locale" content="es_ES">
+<meta property="og:locale:alternate" content="en_US">
+<meta property="og:title" content="Markdown Reader — lee, estudia y cuida tus carpetas de Markdown">
+<meta property="og:description" content="No es solo un visor. Un lugar privado y local para leer, estudiar y cuidar carpetas enteras de Markdown. Libre y de código abierto.">
+<meta property="og:url" content="https://abelrgr.github.io/markdown-reader/es/">
+<meta property="og:image" content="https://abelrgr.github.io/markdown-reader/icon.png">
+<meta property="og:image:width" content="256">
+<meta property="og:image:height" content="256">
+<meta property="og:image:alt" content="El icono de Markdown Reader">
+<meta name="twitter:card" content="summary">
+<meta name="twitter:title" content="Markdown Reader — lee, estudia y cuida tus carpetas de Markdown">
+<meta name="twitter:description" content="No es solo un visor. Un lugar privado y local para leer, estudiar y cuidar carpetas enteras de Markdown. Libre y de código abierto.">
+<meta name="twitter:image" content="https://abelrgr.github.io/markdown-reader/icon.png">
+
+<link rel="icon" type="image/png" href="../favicon.png">
+<link rel="apple-touch-icon" href="../icon.png">
+<link rel="preload" href="../fonts/Inter.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="../style.css">
+<script>
+  // Antes de pintar: aplica el tema (el elegido o, si no, el del sistema). app.js marca que hay
+  // scripts, así la página se lee bien aunque no cargue.
+  (function () {
+    var root = document.documentElement, theme = null;
+    try { theme = localStorage.getItem('mdr-theme'); } catch (e) { /* storage blocked */ }
+    if (theme !== 'light' && theme !== 'dark') {
+      theme = window.matchMedia && matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+    root.setAttribute('data-theme', theme);
+  })();
+</script>
+<script src="../app.js" defer></script>
+</head>
+<body>
+
+<!-- Iconos de la página (cada <svg> fija su tamaño y su grosor de trazo) -->
+<svg class="sprite" aria-hidden="true" focusable="false">
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M3 5h7a2 2 0 0 1 2 2v12a2 2 0 0 0-2-2H3zM21 5h-7a2 2 0 0 0-2 2v12a2 2 0 0 1 2-2h7z"/></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24"><path d="m8 7-5 5 5 5M16 7l5 5-5 5M14 4l-4 16"/></symbol>
+  <symbol id="i-moon" viewBox="0 0 24 24"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v11M7 10l5 5 5-5M5 20h14"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M5 12.5l4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-tick" viewBox="0 0 24 24"><path d="m5 12 5 5L20 7"/></symbol>
+  <symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"/></symbol>
+  <symbol id="i-prev" viewBox="0 0 24 24"><path d="M19 12H5m6-6-6 6 6 6"/></symbol>
+  <symbol id="i-next" viewBox="0 0 24 24"><path d="M5 12h14m-6-6 6 6-6 6"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></symbol>
+  <symbol id="i-file" viewBox="0 0 24 24"><path d="M14 3H6v18h12V7z"/><path d="M14 3v4h4"/></symbol>
+  <symbol id="i-return" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/></symbol>
+  <symbol id="i-history" viewBox="0 0 24 24"><path d="M3 12a9 9 0 1 0 3-6.7L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l3 2"/></symbol>
+  <symbol id="i-embed" viewBox="0 0 24 24"><path d="M4 7V4h16v3M9 20h6M12 4v16"/></symbol>
+  <symbol id="i-cards" viewBox="0 0 24 24"><rect x="3" y="5" width="14" height="14" rx="2"/><path d="M7 3h12a2 2 0 0 1 2 2v12"/></symbol>
+  <symbol id="i-chev-left" viewBox="0 0 24 24"><path d="m15 6-6 6 6 6"/></symbol>
+  <symbol id="i-chev-right" viewBox="0 0 24 24"><path d="m9 6 6 6-6 6"/></symbol>
+  <symbol id="i-ban" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><path d="m5.6 5.6 12.8 12.8"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2 4 14h7l-1 8 9-12h-7z"/></symbol>
+  <symbol id="i-lang" viewBox="0 0 24 24"><path d="M4 5h8M8 3v2M6 5c0 4 3 7 6 8M10 5c0 4-3 7-6 8M13 21l4-9 4 9M14.5 18h5"/></symbol>
+  <symbol id="i-info" viewBox="0 0 24 24"><path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18zM12 8v.01M10 11h2v6M10 17h4"/></symbol>
+  <symbol id="i-linux" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="14" rx="2"/><path d="m7 9 3 2.5L7 14M12 14h5M8 21h8"/></symbol>
+  <symbol id="i-windows" viewBox="0 0 24 24"><path d="M3 5.5 10.5 4.5v7H3zM13 4.2 21 3v8.5h-8zM3 13h7.5v6.5L3 18.5zM13 13h8v8l-8-1.2z"/></symbol>
+</svg>
+
+<a class="skip" href="#main">Saltar al contenido</a>
+
+<header class="site-header">
+  <div class="wrap header-row">
+    <a class="brand" href="#top" aria-label="Markdown Reader, inicio de la página">
+      <span class="logo" aria-hidden="true"><svg width="20" height="20" fill="none" stroke="#FFFFFF" stroke-width="2"><use href="#i-book"/></svg></span>
+      <span class="brand-name">Markdown Reader</span>
+    </a>
+    <nav class="header-nav" aria-label="Secciones">
+      <a href="#journey" class="navlink">El recorrido</a>
+      <a href="#principles" class="navlink">Principios</a>
+      <a href="#compare" class="navlink">Comparativa</a>
+      <a href="#shortcuts" class="navlink">Atajos</a>
+    </nav>
+    <div class="header-actions">
+      <nav class="lang" aria-label="Idioma">
+        <a href="../" hreflang="en" lang="en">EN<span class="vh"> — English</span></a><span class="lang-sep" aria-hidden="true">/</span><a href="./" hreflang="es" lang="es" aria-current="page">ES<span class="vh"> — Español</span></a>
+      </nav>
+      <a href="https://github.com/abelrgr/markdown-reader" class="navlink navlink-icon"><svg width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="#i-code"/></svg><span>Código fuente</span></a>
+      <button type="button" class="ib theme-toggle js-only" id="theme-toggle" aria-label="Cambiar a la página oscura">
+        <svg class="i-moon" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="#i-moon"/></svg>
+        <svg class="i-sun" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="#i-sun"/></svg>
+      </button>
+      <a href="#install" class="btn-p btn-header">Instalar</a>
+    </div>
+  </div>
+</header>
+
+<main id="main">
+
+<!-- ============ Hero ============ -->
+<section class="hero" id="top" aria-labelledby="hero-title">
+  <div class="wrap hero-grid">
+    <div class="hero-copy">
+      <p class="hero-kbd">
+        <kbd class="kxl">Ctrl</kbd><span class="hero-plus" aria-hidden="true">+</span><kbd class="kxl kxl-sq">K</kbd>
+        <span class="hero-kbd-text">Abre cualquier nota.<br>Ejecuta cualquier comando.</span>
+      </p>
+      <h1 id="hero-title">Tu Markdown, <em>leído como merece.</em></h1>
+      <p class="hero-lede">No es solo un visor. Es un lugar privado y local para <strong>leer, estudiar y cuidar</strong> carpetas enteras de Markdown. Recuerda dónde lo dejaste, te enseña qué cambió y guarda tus notas junto al texto sin tocar tus archivos.</p>
+      <div class="hero-actions">
+        <a href="https://github.com/abelrgr/markdown-reader/releases/latest" class="btn-p"><svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><use href="#i-download"/></svg>Descargar</a>
+        <a href="https://github.com/abelrgr/markdown-reader" class="btn-s"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="#i-code"/></svg>Código fuente</a>
+      </div>
+      <p class="hero-note">Libre y de código abierto, licencia MIT · Linux (.deb) y Windows (.exe) · se compila en macOS</p>
+    </div>
+
+    <div class="hero-art" role="img" aria-label="Tres ventanas de la aplicación: una nota con notas adhesivas en el margen, el grafo de las notas de la carpeta y las tareas de toda la carpeta">
+      <div class="stage">
+
+        <!-- Detrás, a la izquierda: grafo de notas -->
+        <div class="win win-graph">
+          <div class="wbar"><span class="wicon"><svg width="10" height="10" fill="none" stroke="#FFFFFF" stroke-width="2.4"><use href="#i-book"/></svg></span><span class="wtab on">Grafo de notas</span><span class="grow"></span><span class="wsearch">Buscar o ejecutar…<span class="wkbd">Ctrl K</span></span></div>
+          <div class="wbody"><div class="paper">
+            <div class="graph-head"><b>Manual del café</b><span class="a-muted">· 6 notas · 11 enlaces</span><span class="grow"></span><span class="pill-accent">Carpeta entera</span></div>
+            <svg class="graph" width="456" height="250" viewBox="0 0 456 250">
+              <g class="g-edge">
+                <line x1="76" y1="40" x2="290" y2="30"/><line x1="76" y1="40" x2="188" y2="100"/><line x1="76" y1="40" x2="64" y2="150"/><line x1="290" y1="30" x2="188" y2="100"/><line x1="290" y1="30" x2="300" y2="150"/><line x1="188" y1="100" x2="300" y2="150"/><line x1="64" y1="150" x2="300" y2="150"/><line x1="76" y1="40" x2="300" y2="150"/>
+              </g>
+              <line class="g-edge g-dash" x1="64" y1="150" x2="50" y2="222"/>
+              <circle class="g-halo" cx="188" cy="100" r="20"/>
+              <circle class="g-node" cx="76" cy="40" r="9"/><circle class="g-node" cx="290" cy="30" r="8"/><circle class="g-node" cx="300" cy="150" r="13"/>
+              <circle class="g-cur" cx="188" cy="100" r="11"/>
+              <circle class="g-part" cx="64" cy="150" r="8"/><path class="g-arc" d="M64 140a10 10 0 0 1 8.7 15"/>
+              <circle class="g-missing" cx="50" cy="222" r="7"/>
+              <g class="g-label">
+                <text x="76" y="64" text-anchor="middle">El manual del café</text><text x="290" y="52" text-anchor="middle">Métodos de preparación</text><text x="300" y="178" text-anchor="middle">Glosario</text><text x="76" y="174">Diario de tueste</text><text x="62" y="226">Descafeinado</text>
+              </g>
+              <text class="g-label-cur" x="188" y="132" text-anchor="middle">Ciencia de la extracción</text>
+            </svg>
+          </div></div>
+        </div>
+
+        <!-- Detrás, a la derecha: tareas de la carpeta -->
+        <div class="win win-tasks">
+          <div class="wbar"><span class="wicon"><svg width="10" height="10" fill="none" stroke="#FFFFFF" stroke-width="2.4"><use href="#i-book"/></svg></span><span class="wtab on">Tareas de la carpeta</span><span class="grow"></span><span class="wsearch">Buscar o ejecutar…<span class="wkbd">Ctrl K</span></span></div>
+          <div class="wbody"><div class="paper tasks">
+            <div class="tasks-head">
+              <div class="grow"><div class="tasks-title">Tareas de la carpeta</div><div class="a-muted tasks-sub"><b>4 pendientes</b> · 3 hechas · en 4 archivos</div></div>
+              <div class="tasks-progress"><div class="tasks-progress-label"><span>Progreso</span><b>43 %</b></div><div class="bar-track"><div class="bar-fill ok" style="width: 43%"></div></div></div>
+            </div>
+            <div class="task-group late">Vencidas</div>
+            <div class="task"><span class="box"></span><div class="grow"><div>Pedir café al tostador #tienda</div><div class="task-file">metodos-de-preparacion.md</div></div><span class="due late">19 dic</span></div>
+            <div class="task-group">Esta semana</div>
+            <div class="task"><span class="box"></span><div class="grow"><div>Calibrar el refractómetro #lab</div><div class="task-file">ciencia-de-la-extraccion.md</div></div><span class="due soon">23 dic</span></div>
+            <div class="task done"><span class="box"><svg width="8" height="8" fill="none" stroke="currentColor" stroke-width="4"><use href="#i-tick"/></svg></span><div class="grow"><div>Pasar a limpio la prueba del bloom</div><div class="task-file">glosario.md</div></div><span class="due soon">22 dic</span></div>
+            <div class="task"><span class="box"></span><div class="grow"><div>Preguntar a @marta por las muelas</div><div class="task-file">el-manual-del-cafe.md</div></div><span class="due soon">26 dic</span></div>
+            <div class="task-group">Más adelante</div>
+            <div class="task"><span class="box"></span><div class="grow"><div>Tostar algo más el lote de Kenia</div><div class="task-file">diario-de-tueste.md</div></div><span class="due">8 ene</span></div>
+          </div></div>
+        </div>
+
+        <!-- Delante: una nota con notas adhesivas en el margen -->
+        <div class="win win-doc">
+          <div class="wbar"><span class="wicon"><svg width="10" height="10" fill="none" stroke="#FFFFFF" stroke-width="2.4"><use href="#i-book"/></svg></span><span class="wtab on">ciencia-de-la-extraccion.md</span><span class="wtab off">glosario.md</span><span class="grow"></span><span class="wsearch">Buscar o ejecutar…<span class="wkbd">Ctrl K</span></span></div>
+          <div class="wbody gap">
+            <div class="side side-hero">
+              <div class="seg"><span class="on">Índice</span><span>Archivos</span><span>Notas</span></div>
+              <div class="side-title">En este documento</div>
+              <div class="toc l1"><span class="grow">Ciencia de la extracción</span><svg class="ok-tick" width="9" height="9" fill="none" stroke-width="3"><use href="#i-tick"/></svg></div>
+              <div class="toc l2"><span class="grow">Qué se disuelve</span><svg class="ok-tick" width="9" height="9" fill="none" stroke-width="3"><use href="#i-tick"/></svg><span class="dot n-pink"></span></div>
+              <div class="toc l2 on"><span class="grow">Concentración</span><span class="dot n-yellow"></span></div>
+              <div class="toc l2"><span class="grow">Molienda y contacto</span></div>
+              <div class="toc l2"><span class="grow">Una taza ácida</span></div>
+              <div class="toc l2"><span class="grow">Una taza amarga</span></div>
+            </div>
+            <div class="paper">
+              <div class="crumb"><span>Manual del café</span><span class="a-faint">/</span><span class="crumb-file">ciencia-de-la-extraccion.md</span><span class="grow"></span><span class="pill-accent">2 notas</span></div>
+              <div class="progress-line"><div style="width: 62%"></div></div>
+              <div class="doc-hero serif">
+                <div>
+                  <div class="doc-h1">Ciencia de la extracción</div>
+                  <div class="doc-meta">Manual del café · 14 min de lectura</div>
+                  <p class="rel"><span class="pin n-pink" style="left: -24px; top: 2px">2</span>Preparar café es disolver con control. El agua saca <mark class="hl-pink">primero los ácidos, luego los azúcares</mark> y al final los amargos: la taza sabe al momento en que paraste. Mira <span class="a-link">TDS</span> en el glosario.</p>
+                  <div class="doc-h2">Concentración y rendimiento</div>
+                  <div class="formula-block">
+                    <span class="pin n-yellow" style="left: -24px; top: 12px">1</span>
+                    <div class="formula"><span>EY</span><span>=</span><span class="frac"><span>TDS × masa de bebida</span><span>dosis</span></span></div>
+                  </div>
+                  <p class="a-muted">Casi todas las recetas de filtro quedan entre el 18 y el 22 %.</p>
+                </div>
+                <div class="margin-notes">
+                  <div class="note n-pink" style="transform: rotate(1.4deg)"><div class="top"><span class="num">2</span>Texto</div>Compáralo con el lote de Kenia.</div>
+                  <div class="note n-yellow" style="transform: rotate(-2deg); margin-top: 10px"><div class="top"><span class="num">1</span>Fórmula</div>TDS del refractómetro; masas en gramos.</div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ The journey ============ -->
+<section id="journey" class="journey" aria-labelledby="journey-title">
+  <div class="wrap">
+    <div class="section-head">
+      <div>
+        <p class="eyebrow">El recorrido</p>
+        <h2 id="journey-title" class="h2">Sigue una nota<br>durante una semana.</h2>
+      </div>
+      <p class="lede"><em class="serif">Ciencia de la extracción</em> es una nota de una carpeta llamada Manual del café. Elige un día para ver qué hace la aplicación con ella.</p>
+    </div>
+
+    <div class="steps-scroll">
+      <nav class="steps" data-steps aria-label="Días">
+        <div class="steps-track" aria-hidden="true"><div class="steps-fill"></div></div>
+        <a class="stp" id="day-1" href="#day-1-panel"><span class="stp-dot">1</span><span class="stp-day">Día 1</span><span class="stp-title serif">La lees</span></a>
+        <a class="stp" id="day-2" href="#day-2-panel"><span class="stp-dot">2</span><span class="stp-day">Día 3</span><span class="stp-title serif">Ha cambiado</span></a>
+        <a class="stp" id="day-3" href="#day-3-panel"><span class="stp-dot">3</span><span class="stp-day">Día 4</span><span class="stp-title serif">La enlazas</span></a>
+        <a class="stp" id="day-4" href="#day-4-panel"><span class="stp-dot">4</span><span class="stp-day">Día 6</span><span class="stp-title serif">La estudias</span></a>
+        <a class="stp" id="day-5" href="#day-5-panel"><span class="stp-dot">5</span><span class="stp-day">Día 8</span><span class="stp-title serif">La presentas</span></a>
+      </nav>
+    </div>
+
+    <div class="jpanels">
+    <!-- Día 1 -->
+    <div class="jpanel" id="day-1-panel">
+      <div class="jtext">
+        <div class="jnum serif" aria-hidden="true">01</div>
+        <h3 class="jtitle"><span class="vh">Día 1: </span>Léela como se debe.</h3>
+        <p class="jbody">Abre la carpeta y la nota aparece como una página tranquila: texto en Literata, código resaltado, fórmulas de verdad y diagramas Mermaid. El índice te dice cuánto se tarda en leer cada sección.</p>
+        <ul class="checks">
+          <li><svg width="17" height="17" fill="none" stroke-width="2.6" aria-hidden="true"><use href="#i-check"/></svg><span>Ciérrala al 62 % y se vuelve a abrir justo ahí.</span></li>
+          <li><svg width="17" height="17" fill="none" stroke-width="2.6" aria-hidden="true"><use href="#i-check"/></svg><span>El árbol de la carpeta muestra qué está leído, a medias o cambiado.</span></li>
+          <li><svg width="17" height="17" fill="none" stroke-width="2.6" aria-hidden="true"><use href="#i-check"/></svg><span>Temas, superficies sepia y de alto contraste, modo enfoque.</span></li>
+        </ul>
+        <p class="jkeys"><kbd class="kc">F11</kbd><span>Modo enfoque</span></p>
+        <div class="jnav js-only">
+          <button type="button" class="btn-s btn-sm" data-day-prev aria-disabled="true"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="#i-prev"/></svg>Día anterior</button>
+          <button type="button" class="btn-s btn-sm" data-day-next>Día siguiente<svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="#i-next"/></svg></button>
+        </div>
+      </div>
+      <div class="jw-fit">
+        <div class="jw" role="img" aria-label="Día 1: la nota abierta al 62 %, con el índice y el estado de lectura de cada archivo de la carpeta">
+          <div class="wbar"><span class="wicon"><svg width="13" height="13" fill="none" stroke="#FFFFFF" stroke-width="2.2"><use href="#i-book"/></svg></span><span class="wtab on">ciencia-de-la-extraccion.md</span><span class="wtab off">glosario.md</span><span class="grow"></span><span class="wsearch"><svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><use href="#i-search"/></svg>Buscar o ejecutar…<span class="wkbd">Ctrl K</span></span></div>
+          <div class="wbody gap">
+            <div class="side" style="width: 218px">
+              <div class="seg"><span class="on">Índice</span><span>Archivos</span><span>Notas</span></div>
+              <div class="side-title">En este documento</div>
+              <div class="toc l1"><span class="grow">Ciencia de la extracción</span><svg class="ok-tick" width="11" height="11" fill="none" stroke-width="3"><use href="#i-tick"/></svg></div>
+              <div class="toc l2"><span class="grow">Qué se disuelve primero</span><svg class="ok-tick" width="11" height="11" fill="none" stroke-width="3"><use href="#i-tick"/></svg></div>
+              <div class="toc l2 on"><span class="grow">Concentración y rendimiento</span><span class="toc-min">3 min</span></div>
+              <div class="toc l2"><span class="grow">Molienda y tiempo de contacto</span><span class="toc-min">4 min</span></div>
+              <div class="toc l2"><span class="grow">Si la taza sale ácida</span><span class="toc-min">2 min</span></div>
+              <div class="toc l2"><span class="grow">Si la taza sale amarga</span><span class="toc-min">2 min</span></div>
+              <div class="side-title spaced">Manual del café</div>
+              <div class="toc file"><svg width="12" height="12" fill="none" stroke-width="2"><use href="#i-file"/></svg><span class="grow ell">metodos-de-preparacion.md</span><span class="state ok">Leído</span></div>
+              <div class="toc file active"><svg width="12" height="12" fill="none" stroke-width="2"><use href="#i-file"/></svg><span class="grow ell">ciencia-de-la-extraccion.md</span><span class="state accent">62 %</span></div>
+              <div class="toc file"><svg width="12" height="12" fill="none" stroke-width="2"><use href="#i-file"/></svg><span class="grow ell">glosario.md</span><span class="state ok">Leído</span></div>
+              <div class="toc file"><svg width="12" height="12" fill="none" stroke-width="2"><use href="#i-file"/></svg><span class="grow ell">diario-de-tueste.md</span><span class="state warn">Cambiado</span></div>
+              <div class="toc file"><svg width="12" height="12" fill="none" stroke-width="2"><use href="#i-file"/></svg><span class="grow ell">el-manual-del-cafe.md</span><span class="state ok">Leído</span></div>
+            </div>
+            <div class="paper rel">
+              <div class="crumb"><span>Manual del café</span><span class="a-faint">/</span><span class="crumb-file">ciencia-de-la-extraccion.md</span><span class="grow"></span><span>62 % leído · quedan 6 min</span></div>
+              <div class="progress-line thick"><div style="width: 62%"></div></div>
+              <div class="doc serif">
+                <div class="doc-h1 lg">Ciencia de la extracción</div>
+                <div class="doc-meta lg">Manual del café · 14 min de lectura · abierto ayer</div>
+                <p class="a-muted">Preparar café es disolver con control. El agua caliente saca del café molido primero los ácidos, luego los azúcares y al final los compuestos amargos más pesados.</p>
+                <div class="doc-h2 lg">Concentración y rendimiento</div>
+                <p>Dos números describen una taza. La <b>concentración</b> es lo cargada que está, medida como TDS. El <b>rendimiento</b> es cuánto del café seco acabó en ella.</p>
+                <div class="formula lg"><span>EY</span><span>=</span><span class="frac"><span>TDS × masa de bebida</span><span>dosis</span></span></div>
+              </div>
+              <div class="resume"><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><use href="#i-return"/></svg>Has vuelto donde lo dejaste · Concentración y rendimiento<span class="resume-btn">Desde el principio</span></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Día 3 -->
+    <div class="jpanel" id="day-2-panel">
+      <div class="jtext">
+        <div class="jnum serif" aria-hidden="true">02</div>
+        <h3 class="jtitle"><span class="vh">Día 3: </span>Mira qué cambió desde tu última lectura.</h3>
+        <p class="jbody">Editaste la nota en tu editor de siempre. Al volver, los bloques nuevos, cambiados y eliminados aparecen marcados, y un párrafo cambiado muestra sus palabras de antes y de ahora.</p>
+        <ul class="checks">
+          <li><svg width="17" height="17" fill="none" stroke-width="2.6" aria-hidden="true"><use href="#i-check"/></svg><span>Unas marcas junto a la barra de desplazamiento llevan a cada cambio.</span></li>
+          <li><svg width="17" height="17" fill="none" stroke-width="2.6" aria-hidden="true"><use href="#i-check"/></svg><span>«Ver solo los cambios» atenúa el resto de la página.</span></li>
+          <li><svg width="17" height="17" fill="none" stroke-width="2.6" aria-hidden="true"><use href="#i-check"/></svg><span>Compara con cualquier versión anterior de git.</span></li>
+        </ul>
+        <p class="jkeys"><kbd class="kc">Ctrl</kbd><kbd class="kc"><span aria-hidden="true">⇧</span><span class="vh">Mayús</span></kbd><kbd class="kc">H</kbd><span>Historial del archivo (git)</span></p>
+        <div class="jnav js-only">
+          <button type="button" class="btn-s btn-sm" data-day-prev><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="#i-prev"/></svg>Día anterior</button>
+          <button type="button" class="btn-s btn-sm" data-day-next>Día siguiente<svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="#i-next"/></svg></button>
+        </div>
+      </div>
+      <div class="jw-fit">
+        <div class="jw" role="img" aria-label="Día 3: la nota con un bloque nuevo, uno cambiado y uno eliminado, marcados">
+          <div class="wbar"><span class="wicon"><svg width="13" height="13" fill="none" stroke="#FFFFFF" stroke-width="2.2"><use href="#i-book"/></svg></span><span class="wtab on">ciencia-de-la-extraccion.md</span><span class="wtab off">glosario.md</span><span class="grow"></span><span class="wsearch"><svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><use href="#i-search"/></svg>Buscar o ejecutar…<span class="wkbd">Ctrl K</span></span></div>
+          <div class="wbody gap">
+            <div class="side" style="width: 200px">
+              <div class="seg"><span class="on">Índice</span><span>Archivos</span><span>Notas</span></div>
+              <div class="side-title">En este documento</div>
+              <div class="toc l1"><span class="grow">Ciencia de la extracción</span></div>
+              <div class="toc l2"><span class="grow">Qué se disuelve primero</span></div>
+              <div class="toc l2 strong"><span class="grow">Concentración y rendimiento</span><span class="dot warn"></span></div>
+              <div class="toc l2 strong"><span class="grow">Molienda y tiempo de contacto</span><span class="dot del"></span></div>
+              <div class="toc l2"><span class="grow">Si la taza sale ácida</span></div>
+              <div class="toc l2"><span class="grow">Si la taza sale amarga</span></div>
+            </div>
+            <div class="paper rel">
+              <div class="crumb"><span>Manual del café</span><span class="a-faint">/</span><span class="crumb-file">ciencia-de-la-extraccion.md</span><span class="grow"></span><span class="c-warn">Cambió desde que lo leíste</span></div>
+              <div class="change-rail"><span class="ok" style="top: 30%"></span><span class="warn" style="top: 46%"></span><span class="del" style="top: 71%"></span></div>
+              <div class="changes">
+                <div class="changes-banner">
+                  <svg width="18" height="18" fill="none" stroke-width="2"><use href="#i-history"/></svg>
+                  <div class="grow"><b>3 cambios desde tu última lectura</b><br><span class="a-muted">1 nuevo, 1 cambiado, 1 eliminado</span></div>
+                  <span class="mini-btn">Ver solo los cambios</span><span class="mini-btn">Marcar como leído</span>
+                </div>
+                <div class="changes-list serif">
+                  <div class="dim-h">Concentración y rendimiento</div>
+                  <div class="cb"><span class="bar ok"></span><span class="tg ok">Nuevo</span><p>Deja enfriar la taza a unos 60 °C antes de catarla: el calor esconde la acidez y exagera el dulzor.</p></div>
+                  <div class="cb"><span class="bar warn"></span><span class="tg warn">Cambiado</span><p>Casi todas las recetas de filtro quedan entre el <del class="d">18 y el 20</del> <ins class="d">18 y el 22</ins> %; por encima, la taza sale <del class="d">amarga</del> <ins class="d">seca y amarga</ins>.</p></div>
+                  <div class="dim-h">Molienda y tiempo de contacto</div>
+                  <div class="cb"><span class="bar del"></span><div class="removed"><span class="tg del">Eliminado</span><span class="serif">Moler más fino siempre da una taza más cargada.</span></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Día 4 -->
+    <div class="jpanel" id="day-3-panel">
+      <div class="jtext">
+        <div class="jnum serif" aria-hidden="true">03</div>
+        <h3 class="jtitle"><span class="vh">Día 4: </span>Conéctala con el resto de la carpeta.</h3>
+        <p class="jbody">Escribe <code class="ic">[[Glosario#TDS]]</code> y el término se previsualiza al pasar el puntero. El panel Enlaces muestra cada nota que apunta aquí, con la línea que lo hace.</p>
+        <ul class="checks">
+          <li><svg width="17" height="17" fill="none" stroke-width="2.6" aria-hidden="true"><use href="#i-check"/></svg><span><code class="ic">![[Glosario#Bloom]]</code> incrusta una sección, siempre al día.</span></li>
+          <li><svg width="17" height="17" fill="none" stroke-width="2.6" aria-hidden="true"><use href="#i-check"/></svg><span>Enlaza un solo párrafo con un ancla <code class="ic">^bloque</code>.</span></li>
+          <li><svg width="17" height="17" fill="none" stroke-width="2.6" aria-hidden="true"><use href="#i-check"/></svg><span>Un grafo de la carpeta, dibujado a partir de sus enlaces.</span></li>
+        </ul>
+        <p class="jkeys"><kbd class="kc">Ctrl</kbd><kbd class="kc"><span aria-hidden="true">⇧</span><span class="vh">Mayús</span></kbd><kbd class="kc">M</kbd><span>Grafo de notas</span></p>
+        <div class="jnav js-only">
+          <button type="button" class="btn-s btn-sm" data-day-prev><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="#i-prev"/></svg>Día anterior</button>
+          <button type="button" class="btn-s btn-sm" data-day-next>Día siguiente<svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="#i-next"/></svg></button>
+        </div>
+      </div>
+      <div class="jw-fit">
+        <div class="jw" role="img" aria-label="Día 4: la vista previa de un enlace abierta sobre la nota, una sección incrustada y las notas que enlazan aquí">
+          <div class="wbar"><span class="wicon"><svg width="13" height="13" fill="none" stroke="#FFFFFF" stroke-width="2.2"><use href="#i-book"/></svg></span><span class="wtab on">ciencia-de-la-extraccion.md</span><span class="wtab off">glosario.md</span><span class="grow"></span><span class="wsearch"><svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><use href="#i-search"/></svg>Buscar o ejecutar…<span class="wkbd">Ctrl K</span></span></div>
+          <div class="wbody gap">
+            <div class="paper rel">
+              <div class="crumb"><span>Manual del café</span><span class="a-faint">/</span><span class="crumb-file">ciencia-de-la-extraccion.md</span></div>
+              <div class="doc link-doc serif">
+                <div class="doc-h2 lg first">Concentración y rendimiento</div>
+                <p>La concentración se mide como <span class="a-link on">TDS</span>, con un refractómetro y unas gotas de la taza.</p>
+                <div class="preview">
+                  <div class="preview-path">glosario.md › TDS</div>
+                  <div class="preview-title">TDS</div>
+                  <div class="preview-text">Sólidos disueltos totales: la parte de la taza que es café disuelto, en porcentaje.</div>
+                  <div class="preview-hint">Ctrl + Alt + clic lo abre al lado</div>
+                </div>
+                <p class="a-muted after-preview">Antes de preparar, el café molido suelta gas:</p>
+                <div class="embed">
+                  <div class="embed-from"><svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><use href="#i-embed"/></svg>Incrustado de Glosario › Bloom</div>
+                  <div class="embed-text"><b>Bloom.</b> El gas que sale del café recién tostado cuando lo toca por primera vez el agua caliente.</div>
+                </div>
+              </div>
+            </div>
+            <div class="links-side">
+              <div class="links-head"><span class="grow">Enlaces</span><span class="links-hint">Ctrl ⇧ M para el grafo</span></div>
+              <div class="seg"><span class="on">Enlazan aquí · 4</span><span>Enlaza a · 6</span></div>
+              <div class="backlinks">
+                <div class="backlink"><div class="mono">el-manual-del-cafe.md</div><div class="serif">Empieza por <span class="bl-link">Ciencia de la extracción</span> antes de las notas de preparación.</div></div>
+                <div class="backlink"><div class="mono">metodos-de-preparacion.md</div><div class="serif">Por qué más grueso en la prensa: <span class="bl-link">Ciencia de la extracción#Molienda</span>.</div></div>
+                <div class="backlink"><div class="mono">glosario.md</div><div class="serif">Rendimiento: ver <span class="bl-link">Ciencia de la extracción#Concentración y rendimiento</span>.</div></div>
+                <div class="backlink"><div class="mono">diario-de-tueste.md</div><div class="serif">Los tuestes claros se extraen más despacio (<span class="bl-link">Ciencia de la extracción</span>).</div></div>
+              </div>
+              <div class="mini-graph">
+                <svg width="266" height="120" viewBox="0 0 284 120">
+                  <g class="g-edge"><line x1="142" y1="60" x2="50" y2="30"/><line x1="142" y1="60" x2="234" y2="28"/><line x1="142" y1="60" x2="232" y2="94"/><line x1="142" y1="60" x2="56" y2="96"/><line x1="234" y1="28" x2="232" y2="94"/></g>
+                  <circle class="g-halo" cx="142" cy="60" r="16"/><circle class="g-cur" cx="142" cy="60" r="9"/>
+                  <circle class="g-node" cx="50" cy="30" r="6"/><circle class="g-node" cx="234" cy="28" r="6"/><circle class="g-node" cx="232" cy="94" r="8"/><circle class="g-node" cx="56" cy="96" r="6"/>
+                  <g class="g-label sm"><text x="50" y="18" text-anchor="middle">Manual</text><text x="234" y="16" text-anchor="middle">Preparación</text><text x="232" y="114" text-anchor="middle">Glosario</text><text x="56" y="114" text-anchor="middle">Diario de tueste</text></g>
+                </svg>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Día 6 -->
+    <div class="jpanel" id="day-4-panel">
+      <div class="jtext">
+        <div class="jnum serif" aria-hidden="true">04</div>
+        <h3 class="jtitle"><span class="vh">Día 6: </span>Estúdiala con tarjetas de repaso.</h3>
+        <p class="jbody">Una línea escrita como <code class="ic">Pregunta :: Respuesta</code>, o un título con <code class="ic">#tarjeta</code> (o <code class="ic">#card</code>), se convierte en una tarjeta. Las tarjetas vuelven según un calendario de repaso espaciado.</p>
+        <ul class="checks">
+          <li><svg width="17" height="17" fill="none" stroke-width="2.6" aria-hidden="true"><use href="#i-check"/></svg><span>Notas adhesivas en el margen que sobreviven a las ediciones.</span></li>
+          <li><svg width="17" height="17" fill="none" stroke-width="2.6" aria-hidden="true"><use href="#i-check"/></svg><span>Subrayados en cuatro colores, que se exportan como citas.</span></li>
+          <li><svg width="17" height="17" fill="none" stroke-width="2.6" aria-hidden="true"><use href="#i-check"/></svg><span>Lectura en voz alta sin conexión, frase a frase.</span></li>
+        </ul>
+        <p class="jkeys"><kbd class="kc">Ctrl</kbd><kbd class="kc"><span aria-hidden="true">⇧</span><span class="vh">Mayús</span></kbd><kbd class="kc">R</kbd><span>Tarjetas de repaso</span></p>
+        <div class="jnav js-only">
+          <button type="button" class="btn-s btn-sm" data-day-prev><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="#i-prev"/></svg>Día anterior</button>
+          <button type="button" class="btn-s btn-sm" data-day-next>Día siguiente<svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="#i-next"/></svg></button>
+        </div>
+      </div>
+      <div class="jw-fit">
+        <div class="jw" role="img" aria-label="Día 6: una tarjeta de la nota en repaso, con los cuatro botones de respuesta">
+          <div class="wbar"><span class="wicon"><svg width="13" height="13" fill="none" stroke="#FFFFFF" stroke-width="2.2"><use href="#i-book"/></svg></span><span class="wtab on">Repaso</span><span class="wtab off">glosario.md</span><span class="grow"></span><span class="wsearch"><svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><use href="#i-search"/></svg>Buscar o ejecutar…<span class="wkbd">Ctrl K</span></span></div>
+          <div class="wbody">
+            <div class="paper">
+              <div class="crumb"><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><use href="#i-cards"/></svg><span class="crumb-file">Repaso</span><span class="a-faint">·</span><span>Ciencia de la extracción</span><span class="grow"></span><span><b class="a-ink">5 para hoy</b> · 2 nuevas · tarjeta 3 de 7</span></div>
+              <div class="progress-line thick ok"><div style="width: 38%"></div></div>
+              <div class="review">
+                <div class="card">
+                  <div class="card-head"><span class="tg warn">Hoy</span><span class="tg plain">Tarjeta de <code class="mono">::</code></span><span class="grow"></span><span class="mono card-src">ciencia-de-la-extraccion.md:48</span></div>
+                  <div class="card-q serif">¿Qué mide el TDS?</div>
+                  <div class="card-rule"></div>
+                  <p class="card-a serif">La parte de la taza que es café disuelto, en porcentaje.</p>
+                  <p class="card-from">De la sección «Concentración y rendimiento»</p>
+                </div>
+                <div class="rates">
+                  <div class="rate"><span class="del">Otra vez</span><span class="rate-when">1 min · 1</span></div>
+                  <div class="rate"><span class="warn">Difícil</span><span class="rate-when">2 días · 2</span></div>
+                  <div class="rate"><span class="ok">Bien</span><span class="rate-when">4 días · 3</span></div>
+                  <div class="rate"><span class="accent">Fácil</span><span class="rate-when">9 días · 4</span></div>
+                </div>
+                <div class="written">Escrita en tu nota como<code class="mono">¿Qué mide el TDS? :: La parte de la taza…</code></div>
+                <div class="note n-green card-note"><div class="top"><span class="num">3</span>Tarjeta</div>Preguntar en la tienda por el refractómetro.</div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Día 8 -->
+    <div class="jpanel" id="day-5-panel">
+      <div class="jtext">
+        <div class="jnum serif" aria-hidden="true">05</div>
+        <h3 class="jtitle"><span class="vh">Día 8: </span>Preséntala. Compártela.</h3>
+        <p class="jbody">El mismo archivo se convierte en diapositivas a pantalla completa, separadas por líneas <code class="ic">---</code> o por los títulos de nivel 2. Sin copias que mantener al día.</p>
+        <ul class="checks">
+          <li><svg width="17" height="17" fill="none" stroke-width="2.6" aria-hidden="true"><use href="#i-check"/></svg><span>Exporta a HTML o PDF, con tus notas en el margen.</span></li>
+          <li><svg width="17" height="17" fill="none" stroke-width="2.6" aria-hidden="true"><use href="#i-check"/></svg><span>La carpeta entera como EPUB para un lector electrónico.</span></li>
+          <li><svg width="17" height="17" fill="none" stroke-width="2.6" aria-hidden="true"><use href="#i-check"/></svg><span>La nota sigue siendo el mismo archivo .md.</span></li>
+        </ul>
+        <p class="jkeys"><kbd class="kc">Ctrl</kbd><kbd class="kc"><span aria-hidden="true">⇧</span><span class="vh">Mayús</span></kbd><kbd class="kc">Enter</kbd><span>Presentar como diapositivas</span></p>
+        <div class="jnav js-only">
+          <button type="button" class="btn-s btn-sm" data-day-prev><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="#i-prev"/></svg>Día anterior</button>
+          <button type="button" class="btn-s btn-sm" data-day-next aria-disabled="true">Día siguiente<svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="#i-next"/></svg></button>
+        </div>
+      </div>
+      <div class="jw-fit">
+        <div class="jw" role="img" aria-label="Día 8: la diapositiva 4 de 9 de la nota, en modo presentación">
+          <div class="wbar"><span class="wicon"><svg width="13" height="13" fill="none" stroke="#FFFFFF" stroke-width="2.2"><use href="#i-book"/></svg></span><span class="wtab on">ciencia-de-la-extraccion.md</span><span class="wtab off">glosario.md</span><span class="grow"></span><span class="wsearch"><svg width="12" height="12" fill="none" stroke="currentColor" stroke-width="2"><use href="#i-search"/></svg>Buscar o ejecutar…<span class="wkbd">Ctrl K</span></span></div>
+          <div class="present">
+            <div class="slide serif">
+              <div class="slide-kicker">Ciencia de la extracción</div>
+              <div class="slide-title">Tres cosas deciden la extracción</div>
+              <div class="slide-row"><span class="mono">01</span><b>Molienda</b><span>más superficie, más rapidez</span></div>
+              <div class="slide-row"><span class="mono">02</span><b>Temperatura</b><span>de 92 a 96 °C</span></div>
+              <div class="slide-row"><span class="mono">03</span><b>Tiempo de contacto</b><span>de 25 segundos a 4 minutos</span></div>
+            </div>
+            <div class="thumbs">
+              <span style="--w: 60%"></span><span style="--w: 80%"></span><span style="--w: 50%"></span><span class="on" style="--w: 70%"></span><span style="--w: 65%"></span><span style="--w: 40%"></span><span style="--w: 75%"></span><span style="--w: 55%"></span><span style="--w: 45%"></span>
+            </div>
+            <div class="present-bar"><span class="sq"><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><use href="#i-chev-left"/></svg></span><b>4 / 9</b><span class="sq"><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2"><use href="#i-chev-right"/></svg></span><span class="present-hint">Diapositivas separadas por líneas ---</span><span>·</span><span>Esc para salir</span></div>
+          </div>
+        </div>
+      </div>
+    </div>
+    </div>
+  </div>
+</section>
+
+<!-- ============ Lo que no cambia ============ -->
+<section id="principles" class="band" aria-labelledby="same-title">
+  <div class="wrap">
+    <div class="section-head band-head">
+      <div>
+        <p class="eyebrow">Lo que no cambia</p>
+        <h2 id="same-title" class="h2">Haga lo que haga,<br>tres cosas no cambian nunca.</h2>
+      </div>
+      <p class="lede">La aplicación pone herramientas de lectura sobre tu carpeta. Nunca se adueña de ella.</p>
+    </div>
+
+    <ol class="rules">
+      <li class="rule">
+        <span class="rule-num mono" aria-hidden="true">01</span>
+        <h3 class="rule-title serif">Tus archivos<br>siguen siendo tuyos.</h3>
+        <div class="rule-body">
+          <p>Nunca reescribe un documento por su cuenta. El único cambio que hace es el que tú pides, marcar una tarea, y se puede deshacer. Las notas, los subrayados, el progreso y el calendario de las tarjetas se guardan junto a tus ajustes, no en tus documentos.</p>
+          <ul class="files mono" aria-label="Dónde guarda la aplicación lo que recuerda">
+            <li class="files-dir">~/.config/markdown-reader/</li>
+            <li>notes.json</li><li>highlights.json</li><li>reads.json</li><li>review.json</li>
+          </ul>
+        </div>
+      </li>
+      <li class="rule">
+        <span class="rule-num mono" aria-hidden="true">02</span>
+        <h3 class="rule-title serif">Nada sale<br>de tu equipo.</h3>
+        <div class="rule-body">
+          <p>La aplicación no hace ninguna petición de red. La lectura en voz alta usa las voces de tu sistema, sin conexión, y las imágenes remotas también se pueden bloquear.</p>
+          <ul class="nos">
+            <li><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><use href="#i-ban"/></svg>Sin cuenta</li>
+            <li><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><use href="#i-ban"/></svg>Sin servicio de sincronización</li>
+            <li><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><use href="#i-ban"/></svg>Sin telemetría</li>
+            <li><svg width="14" height="14" fill="none" stroke="currentColor" stroke-width="2.4" aria-hidden="true"><use href="#i-ban"/></svg>Sin IA</li>
+          </ul>
+        </div>
+      </li>
+      <li class="rule">
+        <span class="rule-num mono" aria-hidden="true">03</span>
+        <h3 class="rule-title serif">Texto plano.<br>Nada te ata.</h3>
+        <div class="rule-body">
+          <p>Cualquier carpeta, cualquier editor, cualquier repositorio git. La sintaxis extra que entiende es la convención de texto plano que ya usan otras herramientas.</p>
+          <dl class="syntax mono">
+            <div><dt>[[Métodos de preparación#V60]]</dt><dd>un enlace a otra nota</dd></div>
+            <div><dt>![[Glosario#Bloom]]</dt><dd>una sección, incrustada</dd></div>
+            <div><dt>- [ ] Pedir café due:2026-12-24</dt><dd>una tarea con fecha</dd></div>
+            <div><dt>Bloom :: Gas que suelta el café.</dt><dd>una tarjeta de repaso</dd></div>
+          </dl>
+        </div>
+      </li>
+    </ol>
+
+    <ul class="extras">
+      <li><svg width="22" height="22" fill="none" stroke-width="2" aria-hidden="true"><use href="#i-bolt"/></svg><p><b>Rápida y segura.</b> Un núcleo nativo en Rust muestra y sanea cada documento; la ventana es el webview del sistema.</p></li>
+      <li><svg width="22" height="22" fill="none" stroke-width="2" aria-hidden="true"><use href="#i-lang"/></svg><p><b>Inglés y español.</b> Toda la interfaz, cada menú y cada mensaje, en los dos idiomas.</p></li>
+      <li><svg width="22" height="22" fill="none" stroke-width="2" aria-hidden="true"><use href="#i-info"/></svg><p><b>Cómoda para todos.</b> Pensada para el teclado, con regla de lectura, OpenDyslexic, más espaciado y lectura en voz alta.</p></li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============ Comparativa ============ -->
+<section id="compare" class="compare-section" aria-labelledby="compare-title">
+  <div class="wrap">
+    <div class="center-head">
+      <p class="eyebrow">Comparativa</p>
+      <h2 id="compare-title" class="h2">Un lector, no otro editor.</h2>
+      <p class="lede">Sigue escribiendo en el editor que te guste. Abre aquí la misma carpeta cuando toque leer, repasar y llevar el control.</p>
+    </div>
+    <p class="table-hint" aria-hidden="true">Desliza la tabla hacia un lado para ver todas las columnas.</p>
+    <div class="table-scroll" role="region" aria-labelledby="compare-title" tabindex="0">
+      <table class="compare">
+        <caption class="vh">Qué hace un editor de Markdown, un visor de Markdown y Markdown Reader</caption>
+        <colgroup><col class="c-feature"><col class="c-other"><col class="c-other"><col class="c-us"></colgroup>
+        <thead>
+          <tr>
+            <th scope="col"><span class="vh">Función</span></th>
+            <th scope="col">Un editor de Markdown</th>
+            <th scope="col">Un visor de Markdown</th>
+            <th scope="col" class="us"><span class="us-name"><span class="logo logo-xs" aria-hidden="true"><svg width="12" height="12" fill="none" stroke="#FFFFFF" stroke-width="2.4"><use href="#i-book"/></svg></span>Markdown Reader</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <th scope="row"><span class="f">Progreso de lectura</span><span class="fs">Dónde lo dejaste, en cada documento</span></th>
+            <td><span class="no" aria-hidden="true"></span><span class="vh">No</span></td>
+            <td><span class="no" aria-hidden="true"></span><span class="vh">No</span></td>
+            <td class="us"><span class="yes"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.8" aria-hidden="true"><use href="#i-check"/></svg></span><span class="vh">Sí</span></td>
+          </tr>
+          <tr>
+            <th scope="row"><span class="f">Cambios desde tu última lectura</span><span class="fs">Bloques nuevos, cambiados y eliminados, marcados</span></th>
+            <td><span class="no" aria-hidden="true"></span><span class="vh">No</span></td>
+            <td><span class="no" aria-hidden="true"></span><span class="vh">No</span></td>
+            <td class="us"><span class="yes"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.8" aria-hidden="true"><use href="#i-check"/></svg></span><span class="vh">Sí</span></td>
+          </tr>
+          <tr>
+            <th scope="row"><span class="f">Notas que sobreviven a las ediciones</span><span class="fs">Ancladas a bloques, guardadas fuera del archivo</span></th>
+            <td><span class="no" aria-hidden="true"></span><span class="vh">No</span></td>
+            <td><span class="no" aria-hidden="true"></span><span class="vh">No</span></td>
+            <td class="us"><span class="yes"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.8" aria-hidden="true"><use href="#i-check"/></svg></span><span class="vh">Sí</span></td>
+          </tr>
+          <tr>
+            <th scope="row"><span class="f">Enlaces entrantes y un grafo</span><span class="fs">Qué notas enlazan aquí, y cómo</span></th>
+            <td><span class="some">Algunos</span></td>
+            <td><span class="no" aria-hidden="true"></span><span class="vh">No</span></td>
+            <td class="us"><span class="yes"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.8" aria-hidden="true"><use href="#i-check"/></svg></span><span class="vh">Sí</span></td>
+          </tr>
+          <tr>
+            <th scope="row"><span class="f">Tareas de toda la carpeta</span><span class="fs">Con fechas, #etiquetas y @personas</span></th>
+            <td><span class="some">Algunos</span></td>
+            <td><span class="no" aria-hidden="true"></span><span class="vh">No</span></td>
+            <td class="us"><span class="yes"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.8" aria-hidden="true"><use href="#i-check"/></svg></span><span class="vh">Sí</span></td>
+          </tr>
+          <tr>
+            <th scope="row"><span class="f">Tarjetas de repaso</span><span class="fs">Repaso espaciado con tus propias notas</span></th>
+            <td><span class="some">Con complementos</span></td>
+            <td><span class="no" aria-hidden="true"></span><span class="vh">No</span></td>
+            <td class="us"><span class="yes"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.8" aria-hidden="true"><use href="#i-check"/></svg></span><span class="vh">Sí</span></td>
+          </tr>
+          <tr>
+            <th scope="row"><span class="f">Nunca reescribe tus archivos</span><span class="fs">Solo la tarea que marcas, y se puede deshacer</span></th>
+            <td><span class="some">Los edita</span></td>
+            <td><span class="yes neutral"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.8" aria-hidden="true"><use href="#i-check"/></svg></span><span class="vh">Sí</span></td>
+            <td class="us"><span class="yes"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.8" aria-hidden="true"><use href="#i-check"/></svg></span><span class="vh">Sí</span></td>
+          </tr>
+          <tr>
+            <th scope="row"><span class="f">Sin conexión y sin cuenta</span><span class="fs">Ninguna petición de red</span></th>
+            <td><span class="some">Normalmente</span></td>
+            <td><span class="some">Normalmente</span></td>
+            <td class="us"><span class="yes"><svg width="16" height="16" fill="none" stroke="currentColor" stroke-width="2.8" aria-hidden="true"><use href="#i-check"/></svg></span><span class="vh">Sí</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</section>
+
+<!-- ============ Atajos ============ -->
+<section id="shortcuts" class="shortcuts" aria-labelledby="keys-title">
+  <div class="wrap">
+    <div class="section-head keys-head">
+      <div>
+        <p class="eyebrow">Los atajos</p>
+        <h2 id="keys-title" class="h2">Todo está<br>a un atajo de distancia.</h2>
+      </div>
+      <p class="lede">En macOS, Ctrl es ⌘. Todos los comandos están también en Ctrl K, así que no hace falta aprenderse el resto.</p>
+    </div>
+    <ul class="sheet">
+      <li class="sc sc-big">
+        <span class="sc-keys"><kbd class="kxl kxl-md">Ctrl</kbd><kbd class="kxl kxl-md kxl-sq">K</kbd></span>
+        <span><span class="sc-big-title serif">Abre un archivo. Ejecuta un comando.</span><span class="sc-big-text">Una sola caja para toda la carpeta: unas letras de una nota o de una acción.</span></span>
+      </li>
+      <li class="sc"><span class="sc-keys"><kbd class="kc">Ctrl</kbd><kbd class="kc"><span aria-hidden="true">⇧</span><span class="vh">Mayús</span></kbd><kbd class="kc">F</kbd></span><span class="sc-label">Buscar en toda la carpeta</span></li>
+      <li class="sc"><span class="sc-keys"><kbd class="kc">Ctrl</kbd><kbd class="kc">F</kbd></span><span class="sc-label">Buscar en el documento</span></li>
+      <li class="sc"><span class="sc-keys"><kbd class="kc">Ctrl</kbd><kbd class="kc"><span aria-hidden="true">⇧</span><span class="vh">Mayús</span></kbd><kbd class="kc">N</kbd></span><span class="sc-label">Nueva nota adhesiva</span></li>
+      <li class="sc"><span class="sc-keys"><kbd class="kc">Ctrl</kbd><kbd class="kc"><span aria-hidden="true">⇧</span><span class="vh">Mayús</span></kbd><kbd class="kc">U</kbd></span><span class="sc-label">Subrayar la selección</span></li>
+      <li class="sc"><span class="sc-keys"><kbd class="kc">Ctrl</kbd><kbd class="kc"><span aria-hidden="true">⇧</span><span class="vh">Mayús</span></kbd><kbd class="kc">M</kbd></span><span class="sc-label">Grafo de notas</span></li>
+      <li class="sc"><span class="sc-keys"><kbd class="kc">Ctrl</kbd><kbd class="kc"><span aria-hidden="true">⇧</span><span class="vh">Mayús</span></kbd><kbd class="kc">T</kbd></span><span class="sc-label">Tareas de la carpeta</span></li>
+      <li class="sc"><span class="sc-keys"><kbd class="kc">Ctrl</kbd><kbd class="kc"><span aria-hidden="true">⇧</span><span class="vh">Mayús</span></kbd><kbd class="kc">R</kbd></span><span class="sc-label">Tarjetas de repaso</span></li>
+      <li class="sc"><span class="sc-keys"><kbd class="kc">Ctrl</kbd><kbd class="kc"><span aria-hidden="true">⇧</span><span class="vh">Mayús</span></kbd><kbd class="kc">S</kbd></span><span class="sc-label">Leer en voz alta</span></li>
+      <li class="sc"><span class="sc-keys"><kbd class="kc">Ctrl</kbd><kbd class="kc"><span aria-hidden="true">⇧</span><span class="vh">Mayús</span></kbd><kbd class="kc">Enter</kbd></span><span class="sc-label">Presentar como diapositivas</span></li>
+      <li class="sc"><span class="sc-keys"><kbd class="kc">Ctrl</kbd><kbd class="kc"><span aria-hidden="true">⇧</span><span class="vh">Mayús</span></kbd><kbd class="kc">H</kbd></span><span class="sc-label">Historial del archivo (git)</span></li>
+      <li class="sc"><span class="sc-keys"><kbd class="kc">F11</kbd></span><span class="sc-label">Modo enfoque</span></li>
+    </ul>
+  </div>
+</section>
+
+<!-- ============ Instalar ============ -->
+<section id="install" class="install" aria-labelledby="install-title">
+  <div class="wrap">
+    <div class="center-head">
+      <p class="eyebrow">Instalar</p>
+      <h2 id="install-title" class="h2">Instala Markdown Reader</h2>
+      <p class="lede">Abre un solo archivo o una carpeta entera. Sin registrarte y sin enviar nada a ningún sitio.</p>
+    </div>
+    <div class="install-grid">
+      <article class="icard icard-tint" aria-labelledby="linux-title">
+        <div class="icard-meta"><span class="chip chip-accent"><svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="#i-linux"/></svg>Linux</span><span>Debian, Ubuntu, Linux Mint y otras</span></div>
+        <h3 id="linux-title" class="icard-title">Paquete para Linux (.deb)</h3>
+        <p class="icard-text">Añade la aplicación al menú, con su icono, y abre los archivos <code class="ic-plain">.md</code>. Descárgalo e instálalo con apt desde la carpeta donde lo guardaste.</p>
+        <div class="cmd">
+          <code class="cmd-code"><span class="prompt" aria-hidden="true">$ </span>sudo apt install ./markdown-reader_*_amd64.deb</code>
+          <button type="button" class="copy js-only" data-copy="sudo apt install ./markdown-reader_*_amd64.deb" data-copied-msg="Se copió el comando de apt"><svg class="i-idle" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="#i-copy"/></svg><svg class="i-done" width="14" height="14" fill="none" stroke-width="2.6" aria-hidden="true"><use href="#i-check"/></svg><span class="copy-label">Copiar</span><span class="vh"> el comando de apt</span></button>
+        </div>
+        <p class="icard-note">El paquete recomienda <code class="ic-plain">speech-dispatcher</code>, para leer en voz alta, y <code class="ic-plain">git</code>, para el historial de los archivos.</p>
+        <div class="grow"></div>
+        <div class="icard-actions">
+          <a href="https://github.com/abelrgr/markdown-reader/releases/latest" class="btn-p"><svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><use href="#i-download"/></svg>Descargar .deb</a>
+          <span>amd64 · última versión</span>
+        </div>
+      </article>
+
+      <article class="icard icard-tint" aria-labelledby="windows-title">
+        <div class="icard-meta"><span class="chip chip-accent"><svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="#i-windows"/></svg>Windows</span><span>Windows 10 y 11</span></div>
+        <h3 id="windows-title" class="icard-title">Programa para Windows (.exe)</h3>
+        <p class="icard-text">Un único archivo que no necesita nada más: usa el runtime WebView2 que ya viene con Windows. Descárgalo, ábrelo y elige un archivo o una carpeta de notas.</p>
+        <div class="grow"></div>
+        <div class="icard-actions">
+          <a href="https://github.com/abelrgr/markdown-reader/releases/latest" class="btn-p"><svg width="19" height="19" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true"><use href="#i-download"/></svg>Descargar .exe</a>
+          <span>x64 · última versión</span>
+        </div>
+      </article>
+
+      <article class="icard icard-wide" aria-labelledby="source-title">
+        <div class="icard-col">
+          <div class="icard-meta"><span class="chip chip-plain"><svg width="13" height="13" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="#i-code"/></svg>Desde el código</span><span>macOS, Linux, Windows</span></div>
+          <h3 id="source-title" class="icard-title">Compílalo con Cargo</h3>
+          <p class="icard-text">Necesita Rust 1.88 o posterior y las bibliotecas de webview de tu sistema. Ejecútalo sobre cualquier carpeta de notas.</p>
+          <div class="icard-actions">
+            <a href="https://github.com/abelrgr/markdown-reader" class="btn-s"><svg width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="#i-code"/></svg>github.com/abelrgr/markdown-reader</a>
+          </div>
+        </div>
+        <div class="cmd cmd-multi">
+          <code class="cmd-code"><span class="line"><span class="prompt" aria-hidden="true">$ </span>git clone https://github.com/abelrgr/markdown-reader.git</span><span class="line"><span class="prompt" aria-hidden="true">$ </span>cd markdown-reader</span><span class="line"><span class="prompt" aria-hidden="true">$ </span>cargo run -p mdr-app --release -- ~/notas</span></code>
+          <button type="button" class="copy js-only" data-copy="git clone https://github.com/abelrgr/markdown-reader.git&#10;cd markdown-reader&#10;cargo run -p mdr-app --release -- ~/notas" data-copied-msg="Se copiaron los comandos de compilación"><svg class="i-idle" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><use href="#i-copy"/></svg><svg class="i-done" width="14" height="14" fill="none" stroke-width="2.6" aria-hidden="true"><use href="#i-check"/></svg><span class="copy-label">Copiar</span><span class="vh"> los comandos de compilación</span></button>
+        </div>
+      </article>
+    </div>
+    <p class="install-foot">La versión 2 es una reescritura en Rust, con Dioxus, de la aplicación anterior hecha con Tauri y Svelte. Interfaz en inglés y español. La <a href="https://github.com/abelrgr/markdown-reader/tree/main/examples">carpeta examples</a> del repositorio muestra cada función con unas notas sobre café (en inglés).</p>
+    <p class="vh" id="live-status" role="status" aria-live="polite"></p>
+  </div>
+</section>
+</main>
+
+<footer class="site-footer">
+  <div class="wrap footer-row">
+    <span class="footer-brand"><span class="logo logo-sm" aria-hidden="true"><svg width="15" height="15" fill="none" stroke="#FFFFFF" stroke-width="2"><use href="#i-book"/></svg></span>Markdown Reader</span>
+    <span>Licencia MIT · Hecho con Rust y Dioxus</span>
+    <nav class="footer-nav" aria-label="Proyecto">
+      <a href="https://github.com/abelrgr/markdown-reader">Código fuente</a>
+      <a href="https://github.com/abelrgr/markdown-reader/releases">Versiones</a>
+      <a href="https://github.com/abelrgr/markdown-reader/issues">Informar de un problema</a>
+      <a href="https://github.com/abelrgr/markdown-reader/blob/main/LICENSE">Licencia</a>
+    </nav>
+  </div>
+</footer>
+
+</body>
+</html>

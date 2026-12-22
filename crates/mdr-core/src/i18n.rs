@@ -57,7 +57,6 @@ macro_rules! strings {
 }
 
 strings! {
-    AppName => "Markdown Reader", "Markdown Reader";
     ChangeAdded => "New", "Nuevo";
     ChangeChanged => "Changed", "Cambiado";
     ChangeRemovedN => "{n} block(s) removed", "{n} bloque(s) eliminado(s)";
@@ -99,7 +98,6 @@ strings! {
     NoFilesHere => "No files in this group.", "No hay archivos en este grupo.";
     ChangedSinceRead => "Changed since you read it", "Cambió desde que lo leíste";
     ContinueReading => "Continue reading", "Seguir leyendo";
-    ContinueLead => "Back to exactly where you left off", "Vuelve al punto exacto donde lo dejaste";
     LeftOffAt => "You left off at", "Te quedaste en";
     Continue => "Continue", "Continuar";
     SeeChanges => "See what changed", "Ver qué cambió";
@@ -150,7 +148,7 @@ strings! {
     SectionMinutesHelp => "Minutes beside each heading of the table of contents.", "Minutos junto a cada título del índice.";
     SectionsRead => "{read} of {total} sections read · {min} min left", "{read} de {total} secciones leídas · quedan {min} min";
     CmdReadAloud => "Read aloud", "Leer en voz alta";
-    SpeechMissing => "Reading aloud needs speech-dispatcher (the spd-say command).", "Leer en voz alta necesita speech-dispatcher (el comando spd-say).";
+    SpeechMissing => "Reading aloud needs the system's speech service (on Linux, speech-dispatcher: the spd-say command).", "Leer en voz alta necesita el servicio de voz del sistema (en Linux, speech-dispatcher: el comando spd-say).";
     SpeechSentence => "Sentence {i} of {n}", "Frase {i} de {n}";
     SpeechPlay => "Play", "Reproducir";
     SpeechPause => "Pause", "Pausa";
@@ -160,7 +158,6 @@ strings! {
     SpeechSpeed => "Speed", "Velocidad";
     SpeechVoice => "Voice", "Voz";
     SpeechDefaultVoice => "System voice", "Voz del sistema";
-    SpeechOffline => "Offline, with the system's voices", "Sin conexión, con las voces del sistema";
     CmdPresent => "Present as slides", "Presentar como diapositivas";
     SlidePrev => "Previous slide", "Diapositiva anterior";
     SlideNext => "Next slide", "Diapositiva siguiente";
@@ -241,8 +238,6 @@ strings! {
     RemoveHighlight => "Remove the highlight", "Quitar el subrayado";
     HighlightsOf => "Highlights of {title}", "Subrayados de {title}";
     ExportSummary => "Export as a summary", "Exportar como resumen";
-    NoHighlights => "Select text and pick a colour to highlight it.", "Selecciona texto y elige un color para subrayarlo.";
-    HighlightsUnplaced => "Highlights whose text is gone", "Subrayados cuyo texto ya no está";
     CmdReview => "Review cards", "Tarjetas de repaso";
     ReviewShort => "Review", "Repaso";
     ReviewLoading => "Looking for cards…", "Buscando tarjetas…";
@@ -295,7 +290,7 @@ strings! {
     WikiMissing => "No note with this name yet", "Aún no hay ninguna nota con este nombre";
     // Welcome
     WelcomeTitle => "Read Markdown\nwithout distractions.", "Lee Markdown\nsin distracciones.";
-    WelcomeLead => "Open a file or a whole folder. Changes on disk show up instantly.", "Abre un archivo o una carpeta entera. Los cambios en disco aparecen al instante.";
+    WelcomeLead => "Open a file or a whole folder of notes: read it, follow its links, keep your progress and notes, and see what changed. Everything stays on this computer.", "Abre un archivo o una carpeta de notas: léela, sigue sus enlaces, guarda tu progreso y tus notas, y mira qué cambió. Todo se queda en este equipo.";
     OpenFile => "Open file…", "Abrir archivo…";
     OpenFolder => "Open folder…", "Abrir carpeta…";
     DropHint => "Drop .md files or a folder here", "Arrastra aquí archivos .md o una carpeta";
@@ -337,7 +332,6 @@ strings! {
     Searching => "Searching…", "Buscando…";
     // Viewer
     FindInDocument => "Find in document", "Buscar en el documento";
-    Export => "Export", "Exportar";
     FocusMode => "Focus mode", "Modo enfoque";
     ExitFocusMode => "Exit focus mode", "Salir del modo enfoque";
     Copy => "Copy", "Copiar";
@@ -345,7 +339,6 @@ strings! {
     MermaidDiagram => "Mermaid diagram", "Diagrama Mermaid";
     ViewSource => "view source", "ver código";
     DiagramError => "The diagram could not be rendered", "No se pudo dibujar el diagrama";
-    ImageBlocked => "Remote image blocked", "Imagen remota bloqueada";
     AlertNote => "Note", "Nota";
     AlertTip => "Tip", "Consejo";
     AlertImportant => "Important", "Importante";
@@ -427,7 +420,7 @@ strings! {
     Reset => "Reset", "Restablecer";
     Done => "Done", "Listo";
     AboutVersion => "Version {v}", "Versión {v}";
-    AboutLine => "A fast, private Markdown reader for files and folders, with diagrams, math and sticky notes.", "Un lector de Markdown rápido y privado para archivos y carpetas, con diagramas, fórmulas y notas adhesivas.";
+    AboutLine => "A private, local place to read, study and look after folders of Markdown: progress, changes, notes, links, tasks and flashcards, without leaving this computer.", "Un lugar privado y local para leer, estudiar y organizar carpetas de Markdown: progreso, cambios, notas, enlaces, tareas y tarjetas, sin salir de este equipo.";
     AboutLicense => "Free software, under the MIT license. Written in Rust, no telemetry.", "Software libre, bajo la licencia MIT. Escrito en Rust, sin telemetría.";
     Repository => "Source code", "Código fuente";
     CreatedBy => "Created by", "Creado por";

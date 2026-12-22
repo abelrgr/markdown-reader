@@ -252,6 +252,18 @@ impl Recents {
     }
 }
 
+/// The calendar day (days since 1970-01-01) of a Unix time in the computer's time zone, so that
+/// "today", "yesterday" and due dates change at local midnight.
+pub fn local_day(secs: u64) -> i64 {
+    use chrono::{Offset, TimeZone};
+    let offset = chrono::Local
+        .timestamp_opt(secs as i64, 0)
+        .single()
+        .map(|d| d.offset().fix().local_minus_utc() as i64)
+        .unwrap_or(0);
+    (secs as i64 + offset).div_euclid(86_400)
+}
+
 pub fn now() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)

@@ -20,9 +20,9 @@ enum Show {
     All,
 }
 
-/// Today, in days since 1970-01-01 (UTC).
+/// Today, in days since 1970-01-01, in the computer's time zone.
 pub fn today() -> i64 {
-    (mdr_core::settings::now() / 86_400) as i64
+    mdr_core::settings::local_day(mdr_core::settings::now())
 }
 
 /// "Overdue · 18 Dec", "Today", "Wed 23", "8 Jan".

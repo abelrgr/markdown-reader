@@ -1,6 +1,6 @@
 [package]
 name = "mdr-core"
-description = "Markdown Reader core: rendering, documents, folders, search, settings"
+description = "Markdown Reader core: rendering, documents, folders, search, notes, links, reading records, tasks, flashcards, EPUB"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -25,6 +25,7 @@ regex = "1.13"
 percent-encoding = "2.3"
 two-face = { version = "0.5", default-features = false, features = ["syntect-default-fancy"] }
 sha2 = "0.10"
+chrono = { version = "0.4", default-features = false, features = ["clock"] }
 
 [dev-dependencies]
 tempfile = "3"

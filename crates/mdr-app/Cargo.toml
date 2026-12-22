@@ -1,6 +1,6 @@
 [package]
 name = "mdr-app"
-description = "Markdown Reader desktop app"
+description = "Markdown Reader: read, study and look after folders of Markdown"
 version.workspace = true
 edition.workspace = true
 rust-version.workspace = true
@@ -25,13 +25,17 @@ dark-light = "3"
 png = "0.18"
 regex = "1.13"
 
+[target.'cfg(windows)'.build-dependencies]
+winresource = "0.1"
+
 [package.metadata.deb]
 name = "markdown-reader"
 maintainer = "Abel Gallo Ruiz"
 copyright = "Abel Gallo Ruiz"
-extended-description = "A fast, safe Markdown reader with folders, search, diagrams and math."
+extended-description = "A private, local app to read, study and look after folders of Markdown: reading progress, changes since the last read, sticky notes and highlights, wikilinks with backlinks and a notes graph, the folder's tasks, flashcards, presentation mode and EPUB export. Nothing leaves the computer."
 section = "text"
 depends = "libwebkit2gtk-4.1-0, libgtk-3-0, libxdo3"
+recommends = "speech-dispatcher, git"
 assets = [
     ["target/release/markdown-reader", "usr/bin/", "755"],
     ["../../packaging/linux/markdown-reader.desktop", "usr/share/applications/", "644"],
